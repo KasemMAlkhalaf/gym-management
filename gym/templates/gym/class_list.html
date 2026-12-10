@@ -1,0 +1,33 @@
+{% extends "gym/base.html" %}
+{% block title %}جدول الحصص{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>جدول الحصص الأسبوعي</h1>
+  <a href="{% url 'class_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> حصة جديدة</a>
+</div>
+<div class="row g-3">
+  {% for label, classes in days %}
+  <div class="col-md-6 col-xl-3">
+    <div class="card p-3 h-100 day-col {% if forloop.counter0 == today_num %}today{% endif %}">
+      <h6 class="fw-bold">{{ label }}{% if forloop.counter0 == today_num %} <span class="badge bg-warning text-dark">اليوم</span>{% endif %}</h6>
+      {% for c in classes %}
+        <div class="border rounded p-2 mb-2">
+          <div class="d-flex justify-content-between">
+            <strong>{{ c.name }}</strong>
+            <span>
+              <a href="{% url 'class_edit' c.pk %}" class="text-primary"><i class="bi bi-pencil"></i></a>
+              <a href="{% url 'class_delete' c.pk %}" class="text-danger"><i class="bi bi-trash"></i></a>
+            </span>
+          </div>
+          <div class="small text-muted">{{ c.start_time|time:"H:i" }} - {{ c.end_time|time:"H:i" }} · {{ c.trainer|default:"بدون مدرّب" }}</div>
+          <div class="progress mt-1" style="height: 6px" title="{{ c.n }} / {{ c.capacity }}">
+            <div class="progress-bar bg-warning" style="width: {% widthratio c.n c.capacity 100 %}%"></div>
+          </div>
+          <div class="small text-muted">{{ c.n }} / {{ c.capacity }} مشترك</div>
+        </div>
+      {% empty %}<p class="text-muted small mb-0">لا توجد حصص.</p>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

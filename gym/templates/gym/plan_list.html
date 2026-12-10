@@ -1,0 +1,28 @@
+{% extends "gym/base.html" %}
+{% load humanize %}
+{% block title %}الباقات{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>باقات الاشتراك</h1>
+  <a href="{% url 'plan_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> باقة جديدة</a>
+</div>
+<div class="row g-3">
+  {% for p in object_list %}
+  <div class="col-md-6 col-xl-3">
+    <div class="card p-4 h-100 {% if not p.is_active %}opacity-50{% endif %}">
+      <h5 class="fw-bold">{{ p.name }}</h5>
+      <div class="display-6 fw-bold my-2" style="color: var(--brand)">{{ p.price|floatformat:0|intcomma }}</div>
+      <p class="text-muted mb-1">{{ p.duration_days }} يوم</p>
+      <p class="small">{{ p.description }}</p>
+      <div class="mt-auto d-flex justify-content-between align-items-center">
+        <small class="text-muted">{{ p.subs }} اشتراك{% if not p.is_active %} · معطّلة{% endif %}</small>
+        <span>
+          <a href="{% url 'plan_edit' p.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+          <a href="{% url 'plan_delete' p.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>
+        </span>
+      </div>
+    </div>
+  </div>
+  {% empty %}<p class="text-muted">لا توجد باقات بعد.</p>{% endfor %}
+</div>
+{% endblock %}

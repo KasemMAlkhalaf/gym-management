@@ -1,0 +1,41 @@
+{% extends "gym/base.html" %}
+{% load humanize %}
+{% block title %}المدفوعات{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>المدفوعات</h1>
+  <a href="{% url 'payment_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> تسجيل دفعة</a>
+</div>
+<div class="card p-3">
+  <form class="row g-2 mb-3 align-items-end">
+    <div class="col-md-4"><label class="form-label small">من تاريخ</label><input type="date" name="from" value="{{ d1 }}" class="form-control"></div>
+    <div class="col-md-4"><label class="form-label small">إلى تاريخ</label><input type="date" name="to" value="{{ d2 }}" class="form-control"></div>
+    <div class="col-md-4"><button class="btn btn-dark w-100"><i class="bi bi-funnel"></i> تصفية</button></div>
+  </form>
+  <div class="d-flex flex-wrap gap-3 mb-3">
+    <div class="bg-light rounded p-2 px-3">الإجمالي: <strong>{{ total|floatformat:0|intcomma }}</strong></div>
+    {% for r in by_method %}
+      <div class="bg-light rounded p-2 px-3">{% for k, v in methods.items %}{% if k == r.method %}{{ v }}{% endif %}{% endfor %}: <strong>{{ r.s|floatformat:0|intcomma }}</strong></div>
+    {% endfor %}
+  </div>
+  <div class="table-responsive">
+  <table class="table table-hover align-middle">
+    <thead><tr><th>التاريخ</th><th>العضو</th><th>المبلغ</th><th>الطريقة</th><th>الاشتراك</th><th>ملاحظة</th><th></th></tr></thead>
+    <tbody>
+    {% for p in object_list %}
+      <tr>
+        <td>{{ p.paid_on|date:"Y-m-d" }}</td>
+        <td><a href="{% url 'member_detail' p.member_id %}">{{ p.member }}</a></td>
+        <td class="fw-bold">{{ p.amount|floatformat:0|intcomma }}</td>
+        <td>{{ p.get_method_display }}</td>
+        <td>{{ p.subscription.plan.name|default:"—" }}</td>
+        <td>{{ p.note }}</td>
+        <td><a href="{% url 'payment_delete' p.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a></td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="text-muted text-center">لا توجد مدفوعات.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% with qs="from="|add:d1|add:"&to="|add:d2|add:"&" %}{% include "gym/_pagination.html" %}{% endwith %}
+</div>
+{% endblock %}

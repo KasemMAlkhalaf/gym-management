@@ -1,0 +1,12 @@
+{% extends "gym/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card p-4" style="max-width: 520px">
+  <h4 class="mb-3 text-danger"><i class="bi bi-exclamation-triangle"></i> {{ title }}</h4>
+  <p>هل أنت متأكد من حذف <strong>{{ object }}</strong>؟ لا يمكن التراجع عن هذه العملية.</p>
+  <form method="post" class="d-flex gap-2">{% csrf_token %}
+    <button class="btn btn-danger">نعم، احذف</button>
+    <a href="javascript:history.back()" class="btn btn-light">إلغاء</a>
+  </form>
+</div>
+{% endblock %}

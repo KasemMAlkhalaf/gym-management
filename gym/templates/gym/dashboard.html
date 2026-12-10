@@ -1,0 +1,83 @@
+{% extends "gym/base.html" %}
+{% load humanize %}
+{% block title %}لوحة التحكم{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>لوحة التحكم</h1>
+  <div class="d-flex gap-2">
+    <a href="{% url 'checkin' %}" class="btn btn-dark"><i class="bi bi-door-open"></i> تسجيل دخول عضو</a>
+    <a href="{% url 'member_add' %}" class="btn btn-brand"><i class="bi bi-person-plus"></i> عضو جديد</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3"><div class="card stat d-flex flex-row align-items-center gap-3">
+    <div class="icon bg-primary-subtle text-primary"><i class="bi bi-people"></i></div>
+    <div><div class="text-muted small">الأعضاء النشطون</div><div class="value">{{ active_members }} <small class="fs-6 text-muted">/ {{ total_members }}</small></div></div>
+  </div></div>
+  <div class="col-6 col-xl-3"><div class="card stat d-flex flex-row align-items-center gap-3">
+    <div class="icon bg-success-subtle text-success"><i class="bi bi-door-open"></i></div>
+    <div><div class="text-muted small">حضور اليوم</div><div class="value">{{ today_checkins }} <small class="fs-6 text-muted">({{ inside_now }} داخل الصالة)</small></div></div>
+  </div></div>
+  <div class="col-6 col-xl-3"><div class="card stat d-flex flex-row align-items-center gap-3">
+    <div class="icon bg-warning-subtle text-warning"><i class="bi bi-cash-stack"></i></div>
+    <div><div class="text-muted small">إيرادات هذا الشهر</div><div class="value">{{ month_revenue|floatformat:0|intcomma }}</div></div>
+  </div></div>
+  <div class="col-6 col-xl-3"><div class="card stat d-flex flex-row align-items-center gap-3">
+    <div class="icon bg-danger-subtle text-danger"><i class="bi bi-hourglass-split"></i></div>
+    <div><div class="text-muted small">تنتهي خلال 7 أيام</div><div class="value">{{ expiring|length }}</div></div>
+  </div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold mb-3">الإيرادات الشهرية</h6>
+      {% if monthly %}
+      <div class="bars">
+        {% for r in monthly %}
+          <div><small class="text-muted">{{ r.total|floatformat:0|intcomma }}</small>
+            <div class="bar" style="height: {{ r.pct }}%"></div>
+            <small>{{ r.m|date:"M Y" }}</small></div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="text-muted mb-0">لا توجد مدفوعات بعد.</p>{% endif %}
+    </div>
+
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-exclamation-circle text-danger"></i> اشتراكات تنتهي قريباً</h6>
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>العضو</th><th>الباقة</th><th>ينتهي</th><th>متبقٍ</th><th></th></tr></thead>
+        <tbody>
+        {% for s in expiring %}
+          <tr><td><a href="{% url 'member_detail' s.member_id %}">{{ s.member }}</a></td><td>{{ s.plan.name }}</td>
+            <td>{{ s.end_date|date:"Y-m-d" }}</td><td><span class="badge bg-danger-subtle text-danger">{{ s.days_left }} يوم</span></td>
+            <td><a class="btn btn-sm btn-outline-success" href="{% url 'subscription_add' %}?member={{ s.member_id }}">تجديد</a></td></tr>
+        {% empty %}<tr><td colspan="5" class="text-muted">لا يوجد 👍</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card p-3 mb-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-calendar-day"></i> حصص اليوم</h6>
+      {% for c in today_classes %}
+        <div class="d-flex justify-content-between border-bottom py-2">
+          <span>{{ c.name }} <small class="text-muted">— {{ c.trainer|default:"بدون مدرّب" }}</small></span>
+          <span class="text-muted">{{ c.start_time|time:"H:i" }} - {{ c.end_time|time:"H:i" }}</span>
+        </div>
+      {% empty %}<p class="text-muted mb-0">لا توجد حصص اليوم.</p>{% endfor %}
+    </div>
+    <div class="card p-3">
+      <h6 class="fw-bold mb-3"><i class="bi bi-receipt"></i> آخر المدفوعات</h6>
+      {% for p in recent_payments %}
+        <div class="d-flex justify-content-between border-bottom py-2">
+          <span>{{ p.member }}</span>
+          <span><strong>{{ p.amount|floatformat:0|intcomma }}</strong> <small class="text-muted">{{ p.paid_on|date:"Y-m-d" }}</small></span>
+        </div>
+      {% empty %}<p class="text-muted mb-0">لا توجد مدفوعات.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+# Live demo: gym.kasemalkhalaf.org. Joins the Teryaq stack's network so its
+# Caddy (service "web") can reverse-proxy to this container as "gym".
+services:
+  gym:
+    build: .
+    image: gym-pro
+    container_name: gym
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - gym_data:/data
+    networks: [teryaq]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  gym_data:
+
+networks:
+  teryaq:
+    name: teryaq-demo_default
+    external: true

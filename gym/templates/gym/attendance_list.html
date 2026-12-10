@@ -1,0 +1,27 @@
+{% extends "gym/base.html" %}
+{% block title %}سجل الحضور{% endblock %}
+{% block content %}
+<div class="page-head"><h1>سجل الحضور</h1></div>
+<div class="card p-3">
+  <form class="row g-2 mb-3">
+    <div class="col-md-4"><input type="date" name="date" value="{{ date }}" class="form-control"></div>
+    <div class="col-md-2"><button class="btn btn-dark w-100">عرض</button></div>
+    {% if date %}<div class="col-md-2"><a href="?" class="btn btn-light w-100">الكل</a></div>{% endif %}
+  </form>
+  <table class="table table-hover align-middle">
+    <thead><tr><th>العضو</th><th>التاريخ</th><th>دخول</th><th>خروج</th><th>المدة</th></tr></thead>
+    <tbody>
+    {% for a in object_list %}
+      <tr>
+        <td><a href="{% url 'member_detail' a.member_id %}">{{ a.member }}</a></td>
+        <td>{{ a.check_in|date:"Y-m-d" }}</td>
+        <td>{{ a.check_in|time:"H:i" }}</td>
+        <td>{{ a.check_out|time:"H:i"|default:"—" }}</td>
+        <td>{% if a.check_out %}{{ a.check_in|timesince:a.check_out }}{% else %}—{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5" class="text-muted text-center">لا توجد سجلات.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% with qs="date="|add:date|add:"&" %}{% include "gym/_pagination.html" %}{% endwith %}
+</div>
+{% endblock %}

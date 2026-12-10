@@ -1,0 +1,41 @@
+{% extends "gym/base.html" %}
+{% block title %}الأعضاء{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الأعضاء <small class="text-muted fs-6">({{ paginator.count }})</small></h1>
+  <a href="{% url 'member_add' %}" class="btn btn-brand"><i class="bi bi-person-plus"></i> عضو جديد</a>
+</div>
+<div class="card p-3">
+  <form class="row g-2 mb-3">
+    <div class="col-md-6"><input name="q" value="{{ q }}" class="form-control" placeholder="بحث بالاسم أو الهاتف أو رقم العضو..."></div>
+    <div class="col-md-3"><select name="status" class="form-select">
+      <option value="">كل الأعضاء</option>
+      <option value="active" {% if status == 'active' %}selected{% endif %}>اشتراك ساري</option>
+      <option value="expired" {% if status == 'expired' %}selected{% endif %}>منتهي / بدون اشتراك</option>
+    </select></div>
+    <div class="col-md-3"><button class="btn btn-dark w-100"><i class="bi bi-search"></i> بحث</button></div>
+  </form>
+  <div class="table-responsive">
+  <table class="table table-hover align-middle">
+    <thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>المدرّب</th><th>الحالة</th><th>ينتهي في</th><th></th></tr></thead>
+    <tbody>
+    {% for m in object_list %}{% with s=m.current_subscription %}
+      <tr>
+        <td>{{ m.pk }}</td>
+        <td><a href="{% url 'member_detail' m.pk %}" class="fw-semibold">{{ m.full_name }}</a></td>
+        <td dir="ltr" class="text-end">{{ m.phone }}</td>
+        <td>{{ m.trainer|default:"—" }}</td>
+        <td>{% if s %}<span class="badge bg-success">ساري</span>{% else %}<span class="badge bg-secondary">منتهي</span>{% endif %}</td>
+        <td>{% if s %}{{ s.end_date|date:"Y-m-d" }}{% else %}—{% endif %}</td>
+        <td class="text-nowrap">
+          <a href="{% url 'subscription_add' %}?member={{ m.pk }}" class="btn btn-sm btn-outline-success" title="تجديد"><i class="bi bi-arrow-repeat"></i></a>
+          <a href="{% url 'member_edit' m.pk %}" class="btn btn-sm btn-outline-primary" title="تعديل"><i class="bi bi-pencil"></i></a>
+        </td>
+      </tr>
+    {% endwith %}{% empty %}<tr><td colspan="7" class="text-muted text-center py-4">لا يوجد أعضاء.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% with qs="q="|add:q|add:"&status="|add:status|add:"&" %}{% include "gym/_pagination.html" %}{% endwith %}
+</div>
+{% endblock %}
