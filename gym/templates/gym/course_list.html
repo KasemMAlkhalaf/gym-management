@@ -1,0 +1,12 @@
+{% extends "gym/base.html" %}
+{% block title %}الكورسات{% endblock %}
+{% block content %}
+<div class="page-head"><h1>الكورسات</h1><a href="{% url 'course_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> كورس جديد</a></div>
+<div class="row g-3">{% for c in object_list %}
+  <div class="col-md-6 col-xl-4"><a href="{% url 'course_detail' c.pk %}" class="card p-4 h-100 text-dark {% if not c.is_active %}opacity-50{% endif %}">
+    <h5 class="fw-bold">{{ c.title }}</h5><p class="small text-muted">{{ c.description }}</p>
+    <div class="mt-auto d-flex flex-wrap gap-2 small"><span class="badge bg-light text-dark">{{ c.get_level_display }}</span>
+      <span class="badge bg-light text-dark">{{ c.n }} تمارين</span>
+      <span class="badge bg-{% if c.feature %}warning{% else %}success{% endif %}-subtle text-dark">{{ c.feature|default:"لكل المشتركين" }}</span></div>
+  </a></div>{% empty %}<p class="text-muted">لا توجد كورسات بعد.</p>{% endfor %}</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: "Cairo", system-ui, sans-serif; background: #111827; color: #fff; display: flex; flex-direction: column; }
+header { display: flex; gap: .75rem; align-items: center; padding: .75rem 1rem; }
+header strong { margin-left: auto; font-size: 1.2rem; }
+header select, header button, header a { font: inherit; color: #fff; background: #1f2937; border: 1px solid #374151; border-radius: .5rem; padding: .35rem .8rem; text-decoration: none; }
+main { position: relative; flex: 1; overflow: hidden; background: #000; }
+video { width: 100%; height: 100%; object-fit: cover; }
+video.mirror { transform: scaleX(-1); }
+#frame { position: absolute; inset: 0; margin: auto; width: min(60vmin, 420px); aspect-ratio: 1; border: 4px solid #f97316; border-radius: 1.5rem; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .45); }
+#hint { position: absolute; bottom: 5%; width: 100%; text-align: center; font-size: 1.3rem; margin: 0; padding: 0 1rem; }
+#result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1rem; background: #15803d; }
+#result[hidden] { display: none; }
+#result.deny { background: #b91c1c; }
+#result.repeat { background: #374151; }
+#mark { font-size: 6rem; line-height: 1; }
+#result h1 { font-size: clamp(2rem, 6vw, 4rem); margin: 1rem 0 0; }
+#result p { font-size: clamp(1.2rem, 3vw, 2rem); margin: .5rem 0 0; }
+#usb input { position: fixed; bottom: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; }
+#retry { position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%); font: inherit; font-weight: 700; color: #fff; background: #f97316; border: 0; border-radius: .6rem; padding: .6rem 1.6rem; cursor: pointer; }
+#retry[hidden] { display: none; }

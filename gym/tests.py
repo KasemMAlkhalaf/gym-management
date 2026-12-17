@@ -10,7 +10,7 @@ from .models import Attendance, Member, Payment, Plan, Subscription
 
 class GymTests(TestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_user("staff", password="pw")
+        self.user = get_user_model().objects.create_user("staff", password="pw", is_staff=True)
         self.client.login(username="staff", password="pw")
         self.plan = Plan.objects.create(name="شهري", duration_days=30, price=100)
         self.member = Member.objects.create(full_name="أحمد", phone="0911111111")

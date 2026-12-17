@@ -26,6 +26,10 @@
       <li><a class="nav-link {% if 'class' in u %}active{% endif %}" href="{% url 'class_list' %}"><i class="bi bi-calendar-week"></i> جدول الحصص</a></li>
       <li><a class="nav-link {% if 'trainer' in u %}active{% endif %}" href="{% url 'trainer_list' %}"><i class="bi bi-person-badge"></i> المدرّبون</a></li>
       <li><a class="nav-link {% if 'plan' in u %}active{% endif %}" href="{% url 'plan_list' %}"><i class="bi bi-tags"></i> الباقات</a></li>
+      <li><a class="nav-link {% if 'feature' in u %}active{% endif %}" href="{% url 'feature_list' %}"><i class="bi bi-stars"></i> خصائص الباقات</a></li>
+      <li><a class="nav-link {% if 'course' in u or 'exercise' in u %}active{% endif %}" href="{% url 'course_list' %}"><i class="bi bi-mortarboard"></i> الكورسات</a></li>
+      <li><a class="nav-link {% if 'door' in u %}active{% endif %}" href="{% url 'door_list' %}"><i class="bi bi-door-closed"></i> الأبواب</a></li>
+      <li><a class="nav-link" href="{% url 'gate' %}"><i class="bi bi-qr-code-scan"></i> شاشة الباب (QR)</a></li>
     </ul>
     {% endwith %}
     <div class="mt-auto pt-3 border-top border-secondary small">

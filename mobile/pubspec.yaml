@@ -1,0 +1,39 @@
+name: gym_pro
+description: "جيم برو — تطبيق عضو النادي."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # Session token in the Android Keystore / iOS Keychain.
+  flutter_secure_storage: ^11.2.0
+  http: ^1.6.0
+  # The door code, and payment links to scan from another phone.
+  qr_flutter: ^4.1.0
+  # Opens teryaqpay:// links in the Teryaq Bank app, and exercise videos.
+  url_launcher: ^6.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  # Cairo (SIL Open Font License, assets/fonts/OFL.txt)
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo_400Regular.ttf
+        - asset: assets/fonts/Cairo_600SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo_700Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Cairo_800ExtraBold.ttf
+          weight: 800

@@ -1,4 +1,5 @@
 .venv
+mobile
 db.sqlite3
 staticfiles
 media

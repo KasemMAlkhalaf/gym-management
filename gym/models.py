@@ -1,7 +1,30 @@
+import hashlib
+import secrets
+import uuid
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
+
+
+class Feature(models.Model):
+    """خاصية يعطيها الاشتراك: الساونا، المسبح، الحصص..."""
+
+    name = models.CharField("الخاصية", max_length=80, unique=True)
+    icon = models.CharField("الأيقونة", max_length=40, default="check-circle",
+                            help_text="اسم أيقونة من Bootstrap Icons، مثل droplet أو water")
+    description = models.CharField("الوصف", max_length=200, blank=True)
+    order = models.PositiveSmallIntegerField("الترتيب", default=0)
+
+    class Meta:
+        verbose_name = "خاصية"
+        verbose_name_plural = "خصائص الاشتراكات"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.name
 
 
 class Plan(models.Model):
@@ -12,6 +35,7 @@ class Plan(models.Model):
     price = models.DecimalField("السعر", max_digits=10, decimal_places=2)
     description = models.TextField("الوصف", blank=True)
     is_active = models.BooleanField("فعّالة", default=True)
+    features = models.ManyToManyField(Feature, verbose_name="الخصائص", blank=True, related_name="plans")
 
     class Meta:
         verbose_name = "باقة"
@@ -42,6 +66,9 @@ class Trainer(models.Model):
 class Member(models.Model):
     GENDER_CHOICES = [("M", "ذكر"), ("F", "أنثى")]
 
+    # حساب العضو لدخول صفحته (اسم المستخدم = رقم الهاتف)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, verbose_name="حساب الدخول", on_delete=models.SET_NULL,
+                                null=True, blank=True, editable=False, related_name="member")
     full_name = models.CharField("الاسم الكامل", max_length=150)
     phone = models.CharField("الهاتف", max_length=30, unique=True)
     gender = models.CharField("الجنس", max_length=1, choices=GENDER_CHOICES, default="M")
@@ -62,6 +89,33 @@ class Member(models.Model):
 
     def __str__(self):
         return self.full_name
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.user_id and self.user.username != self.phone:
+            self.user.username = self.phone
+            self.user.save(update_fields=["username"])
+
+    def has_feature(self, feature):
+        sub = self.current_subscription
+        return sub is not None and (feature is None or sub.plan.features.filter(pk=feature.pk).exists())
+
+    @property
+    def next_start_date(self):
+        """التجديد يبدأ بعد انتهاء آخر اشتراك إن كان ما يزال سارياً."""
+        today = timezone.localdate()
+        last = self.subscriptions.order_by("-end_date").first()
+        return last.end_date + timedelta(days=1) if last and last.end_date >= today else today
+
+    @property
+    def open_attendance(self):
+        """الزيارة المفتوحة الآن (لم يُسجَّل خروجها)."""
+        since = timezone.now() - timedelta(hours=Attendance.MAX_HOURS)
+        return self.attendances.filter(check_out__isnull=True, check_in__gte=since).first()
+
+    @property
+    def active_mandate(self):
+        return self.mandates.filter(status="active").first()
 
     @property
     def current_subscription(self):
@@ -130,7 +184,9 @@ class Subscription(models.Model):
 
 
 class Payment(models.Model):
-    METHOD_CHOICES = [("cash", "نقداً"), ("card", "بطاقة"), ("transfer", "تحويل")]
+    METHOD_CHOICES = [("cash", "نقداً"), ("card", "بطاقة"), ("transfer", "تحويل"), ("teryaq", "ترياق بنك")]
+    # ترياق بنك تسجَّل من البنك فقط، لا يدوياً
+    MANUAL_METHODS = METHOD_CHOICES[:3]
 
     member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="payments")
     subscription = models.ForeignKey(
@@ -151,6 +207,9 @@ class Payment(models.Model):
 
 
 class Attendance(models.Model):
+    # زيارة أقدم من هذا دون خروج = نسي العضو تسجيل خروجه
+    MAX_HOURS = 12
+
     member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="attendances")
     check_in = models.DateTimeField("وقت الدخول", default=timezone.now)
     check_out = models.DateTimeField("وقت الخروج", null=True, blank=True)
@@ -162,6 +221,16 @@ class Attendance(models.Model):
 
     def __str__(self):
         return f"{self.member} - {self.check_in:%Y-%m-%d %H:%M}"
+
+    @property
+    def is_open(self):
+        return self.check_out is None and self.check_in >= timezone.now() - timedelta(hours=self.MAX_HOURS)
+
+    @property
+    def minutes(self):
+        """مدة الزيارة بالدقائق؛ حتى الآن إن كان ما يزال في الداخل، و0 إن نسي تسجيل الخروج."""
+        end = self.check_out or (timezone.now() if self.is_open else None)
+        return max(0, int((end - self.check_in).total_seconds() // 60)) if end else 0
 
 
 class GymClass(models.Model):
@@ -187,3 +256,196 @@ class GymClass(models.Model):
 
     def __str__(self):
         return f"{self.name} - {self.get_day_of_week_display()}"
+
+
+class MemberToken(models.Model):
+    """جلسة العضو في التطبيق. نخزّن بصمة الرمز فقط."""
+
+    member = models.ForeignKey(Member, on_delete=models.CASCADE, related_name="tokens")
+    digest = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @classmethod
+    def issue(cls, member):
+        raw = secrets.token_urlsafe(32)
+        cls.objects.create(member=member, digest=hashlib.sha256(raw.encode()).hexdigest())
+        return raw
+
+    @classmethod
+    def find(cls, raw):
+        return cls.objects.select_related("member__user").filter(
+            digest=hashlib.sha256(raw.encode()).hexdigest(), member__user__is_active=True).first()
+
+
+# ---------------------------------------------------------------- الأبواب
+def new_door_key():
+    return secrets.token_urlsafe(32)
+
+
+class Door(models.Model):
+    """باب يُفتح برمز QR. الباب الرئيسي بلا خاصية؛ باب الساونا مثلاً يحتاج خاصية الساونا."""
+
+    name = models.CharField("اسم الباب", max_length=80)
+    feature = models.ForeignKey(Feature, verbose_name="الخاصية المطلوبة", on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="doors", help_text="اتركه فارغاً للباب الرئيسي (يسجّل الدخول والخروج).")
+    key = models.CharField("مفتاح الجهاز", max_length=64, unique=True, default=new_door_key, editable=False)
+    is_active = models.BooleanField("يعمل", default=True)
+
+    class Meta:
+        verbose_name = "باب"
+        verbose_name_plural = "الأبواب"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+
+class AccessLog(models.Model):
+    """كل مسح عند باب، مقبولاً كان أو مرفوضاً."""
+
+    ACTIONS = [("in", "دخول"), ("out", "خروج"), ("pass", "مرور"), ("deny", "رفض")]
+
+    door = models.ForeignKey(Door, verbose_name="الباب", on_delete=models.CASCADE, related_name="logs")
+    member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, null=True, blank=True, related_name="access_logs")
+    action = models.CharField("العملية", max_length=5, choices=ACTIONS)
+    message = models.CharField("الرسالة", max_length=200)
+    token_hash = models.CharField(max_length=64, unique=True, null=True, editable=False)  # الرمز يفتح مرة واحدة
+    at = models.DateTimeField("الوقت", default=timezone.now, db_index=True)
+
+    class Meta:
+        verbose_name = "حركة باب"
+        verbose_name_plural = "سجل الأبواب"
+        ordering = ["-id"]
+
+    @property
+    def granted(self):
+        return self.action != "deny"
+
+
+# ---------------------------------------------------------------- الكورسات
+class Course(models.Model):
+    LEVELS = [("beginner", "مبتدئ"), ("middle", "متوسط"), ("advanced", "متقدم")]
+
+    title = models.CharField("اسم الكورس", max_length=120)
+    description = models.TextField("الوصف", blank=True)
+    level = models.CharField("المستوى", max_length=10, choices=LEVELS, default="beginner")
+    trainer = models.ForeignKey(Trainer, verbose_name="المدرّب", on_delete=models.SET_NULL, null=True, blank=True, related_name="courses")
+    feature = models.ForeignKey(Feature, verbose_name="الخاصية المطلوبة", on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="courses", help_text="اتركه فارغاً ليفتح لكل من عنده اشتراك ساري.")
+    is_active = models.BooleanField("ظاهر للأعضاء", default=True)
+    order = models.PositiveSmallIntegerField("الترتيب", default=0)
+
+    class Meta:
+        verbose_name = "كورس"
+        verbose_name_plural = "الكورسات"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class Exercise(models.Model):
+    from .figures import CHOICES as FIGURES
+
+    course = models.ForeignKey(Course, verbose_name="الكورس", on_delete=models.CASCADE, related_name="exercises")
+    name = models.CharField("التمرين", max_length=120)
+    muscles = models.CharField("العضلات", max_length=150, blank=True)
+    equipment = models.CharField("المعدات", max_length=150, blank=True)
+    sets = models.PositiveSmallIntegerField("الجولات", default=3)
+    reps = models.CharField("التكرارات", max_length=40, default="10-12", help_text="مثل 10-12 أو 30 ثانية")
+    rest_seconds = models.PositiveSmallIntegerField("الراحة (ثانية)", default=60)
+    steps = models.TextField("طريقة الأداء", help_text="كل خطوة في سطر")
+    mistakes = models.TextField("أخطاء شائعة", blank=True, help_text="كل خطأ في سطر")
+    breathing = models.CharField("التنفّس", max_length=200, blank=True)
+    figure = models.CharField("الرسم المتحرك", max_length=20, choices=FIGURES, blank=True)
+    video_url = models.URLField("رابط فيديو", blank=True)
+    order = models.PositiveSmallIntegerField("الترتيب", default=0)
+
+    class Meta:
+        verbose_name = "تمرين"
+        verbose_name_plural = "التمارين"
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def step_list(self):
+        return [s.strip() for s in self.steps.splitlines() if s.strip()]
+
+    @property
+    def mistake_list(self):
+        return [s.strip() for s in self.mistakes.splitlines() if s.strip()]
+
+    @property
+    def svg(self):
+        from .figures import svg
+        return svg(self.figure)
+
+    @property
+    def figure_frames(self):
+        from .figures import frames
+        return frames(self.figure)
+
+
+# ---------------------------------------------------------------- ترياق بنك
+class BankMandate(models.Model):
+    """تفويض خصم تلقائي وافق عليه العضو من تطبيق ترياق بنك (حد أقصى للمبلغ)."""
+
+    STATUS = [("pending", "بانتظار موافقتك في ترياق بنك"), ("active", "مفعّل"), ("ended", "متوقف")]
+
+    member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="mandates")
+    plan = models.ForeignKey(Plan, verbose_name="الباقة", on_delete=models.PROTECT, related_name="mandates")
+    mandate_id = models.CharField("رقم التفويض", max_length=40, unique=True)
+    qr_payload = models.CharField(max_length=120)
+    max_amount = models.DecimalField("الحد الأقصى", max_digits=10, decimal_places=2)
+    status = models.CharField("الحالة", max_length=10, choices=STATUS, default="pending")
+    approved_on = models.DateField("تاريخ الموافقة", null=True, blank=True)
+    last_try = models.DateField("آخر محاولة", null=True, blank=True)
+    last_error = models.CharField("آخر خطأ", max_length=255, blank=True)
+    bank_cancelled = models.BooleanField("أُلغي لدى البنك", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "خصم تلقائي"
+        verbose_name_plural = "الخصم التلقائي"
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["member"], condition=Q(status="active"), name="one_active_mandate_per_member"),
+        ]
+
+    def __str__(self):
+        return f"{self.member} - {self.plan.name}"
+
+
+class BankCharge(models.Model):
+    """عملية دفع عبر ترياق بنك: يدفعها العضو من تطبيقه، أو خصم تلقائي."""
+
+    STATUS = [("pending", "بانتظار الدفع"), ("succeeded", "مدفوعة"), ("failed", "فشلت"), ("closed", "أُلغيت أو انتهت")]
+
+    member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="bank_charges")
+    plan = models.ForeignKey(Plan, verbose_name="الباقة", on_delete=models.PROTECT, related_name="bank_charges")
+    subscription = models.ForeignKey(Subscription, verbose_name="الاشتراك", on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name="bank_charges")
+    for_balance = models.BooleanField("سداد متبقٍ", default=False)  # وإلا فهو اشتراك جديد بالباقة
+    mandate = models.ForeignKey(BankMandate, verbose_name="الخصم التلقائي", on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="charges")
+    payment = models.OneToOneField(Payment, verbose_name="الدفعة", on_delete=models.SET_NULL, null=True, blank=True, related_name="bank_charge")
+    amount = models.DecimalField("المبلغ", max_digits=10, decimal_places=2)
+    status = models.CharField("الحالة", max_length=10, choices=STATUS, default="pending")
+    key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)  # مفتاح عدم التكرار لدى البنك
+    intent_id = models.CharField("رقم العملية", max_length=40, unique=True, null=True, blank=True)
+    qr_payload = models.CharField(max_length=120, blank=True)
+    error = models.CharField("الخطأ", max_length=255, blank=True)
+    created_at = models.DateTimeField("التاريخ", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "عملية ترياق بنك"
+        verbose_name_plural = "عمليات ترياق بنك"
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["mandate"], condition=Q(status="pending"), name="one_pending_charge_per_mandate"),
+        ]
+
+    def __str__(self):
+        return f"{self.member} - {self.amount}"

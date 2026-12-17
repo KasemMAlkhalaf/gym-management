@@ -91,6 +91,9 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': Path(os.environ.get('DJANGO_DB_PATH', BASE_DIR / 'db.sqlite3')),
+        # The web workers and the bank worker share the file: wait for each other,
+        # and take the write lock at BEGIN so two scans can't race.
+        'OPTIONS': {'timeout': 20, 'transaction_mode': 'IMMEDIATE'},
     }
 }
 
@@ -148,6 +151,12 @@ LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Teryaq Bank merchant API. Online payment and automatic renewal are offered only when the key is set.
+TERYAQ_BANK_URL = os.environ.get('TERYAQ_BANK_URL', 'http://127.0.0.1:8200')
+TERYAQ_BANK_API_KEY = os.environ.get('TERYAQ_BANK_API_KEY', '')  # {key_id}.{secret}
+TERYAQ_BANK_WEBHOOK_SECRET = os.environ.get('TERYAQ_BANK_WEBHOOK_SECRET', '')
+TERYAQ_BANK_TIMEOUT = 8
 
 # Public demo: the login page shows the demo account.
 GYM_DEMO = os.environ.get('GYM_DEMO') == '1'

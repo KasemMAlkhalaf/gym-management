@@ -14,6 +14,9 @@
       <div class="display-6 fw-bold my-2" style="color: var(--brand)">{{ p.price|floatformat:0|intcomma }}</div>
       <p class="text-muted mb-1">{{ p.duration_days }} يوم</p>
       <p class="small">{{ p.description }}</p>
+      <ul class="list-unstyled small">
+        {% for f in p.features.all %}<li><i class="bi bi-{{ f.icon }} text-success"></i> {{ f.name }}</li>{% empty %}<li class="text-muted">بلا خصائص محددة</li>{% endfor %}
+      </ul>
       <div class="mt-auto d-flex justify-content-between align-items-center">
         <small class="text-muted">{{ p.subs }} اشتراك{% if not p.is_active %} · معطّلة{% endif %}</small>
         <span>

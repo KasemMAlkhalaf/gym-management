@@ -1,0 +1,26 @@
+{% extends "gym/base.html" %}
+{% block title %}الأبواب{% endblock %}
+{% block content %}
+<div class="page-head"><h1>الأبواب</h1><div class="d-flex gap-2">
+  <a href="{% url 'gate' %}" class="btn btn-dark"><i class="bi bi-qr-code-scan"></i> شاشة الباب</a>
+  <a href="{% url 'door_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> باب جديد</a></div></div>
+<div class="row g-3 mb-3">{% for d in object_list %}
+  <div class="col-md-6 col-xl-4"><div class="card p-3 h-100 {% if not d.is_active %}opacity-50{% endif %}">
+    <div class="d-flex justify-content-between"><h6 class="fw-bold">{{ d.name }}</h6><span>
+      <a href="{% url 'door_edit' d.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+      <a href="{% url 'door_delete' d.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a></span></div>
+    <p class="small text-muted mb-2">{% if d.feature %}يحتاج: {{ d.feature.name }}{% else %}الباب الرئيسي: يسجّل الدخول والخروج{% endif %}</p>
+    <details class="small"><summary>مفتاح الجهاز (لربط القفل)</summary><code class="user-select-all text-break" dir="ltr">{{ d.key }}</code></details>
+  </div></div>{% empty %}<p class="text-muted">أضف الباب الرئيسي لتبدأ.</p>{% endfor %}</div>
+<div class="card p-3 mb-3"><h6 class="fw-bold">ربط القفل الكهربائي</h6>
+  <p class="small mb-2">قارئ QR مع لوحة تحكم (مثل ESP32 ومرحّل) يرسل الرمز الممسوح، ويفتح القفل إذا كان الرد <code dir="ltr">"open": true</code>:</p>
+  <pre class="bg-light p-2 rounded small mb-0" dir="ltr">POST {{ scan_url }}
+X-Door-Key: {مفتاح الجهاز}
+{"token": "..."}</pre></div>
+<div class="card p-3"><h6 class="fw-bold mb-3">آخر الحركات</h6><div class="table-responsive"><table class="table table-sm align-middle mb-0">
+  <thead><tr><th>الوقت</th><th>الباب</th><th>العضو</th><th>العملية</th><th>الرسالة</th></tr></thead>
+  <tbody>{% for l in logs %}<tr><td>{{ l.at|date:"Y-m-d H:i" }}</td><td>{{ l.door }}</td>
+    <td>{% if l.member_id %}<a href="{% url 'member_detail' l.member_id %}">{{ l.member }}</a>{% else %}—{% endif %}</td>
+    <td><span class="badge bg-{% if l.granted %}success{% else %}danger{% endif %}">{{ l.get_action_display }}</span></td><td class="small">{{ l.message }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">لا توجد حركات.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

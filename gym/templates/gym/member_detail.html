@@ -35,6 +35,14 @@
       {% if m.notes %}<hr><p class="small mb-0">{{ m.notes|linebreaksbr }}</p>{% endif %}
     </div>
     <div class="card p-3 mt-3">
+      <h6 class="fw-bold mb-2"><i class="bi bi-phone"></i> تطبيق العضو</h6>
+      <p class="small mb-2">{% if m.user %}لديه حساب. الدخول برقم هاتفه.{% else %}لا يوجد حساب بعد.{% endif %}
+        {% if mandate %}<br><span class="badge bg-success-subtle text-success">خصم تلقائي: {{ mandate.plan.name }}</span>{% endif %}
+        {% if mandate.last_error %}<br><span class="text-danger">{{ mandate.last_error }}</span>{% endif %}</p>
+      <form method="post" action="{% url 'member_account' m.pk %}">{% csrf_token %}
+        <button class="btn btn-sm btn-outline-dark w-100">{% if m.user %}كلمة مرور جديدة{% else %}إنشاء حساب{% endif %}</button></form>
+    </div>
+    <div class="card p-3 mt-3">
       <h6 class="fw-bold mb-3">آخر الزيارات</h6>
       {% for a in attendances %}
         <div class="d-flex justify-content-between small border-bottom py-1">

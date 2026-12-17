@@ -1,6 +1,9 @@
 from django.contrib import admin
 
-from .models import Attendance, GymClass, Member, Payment, Plan, Subscription, Trainer
+from .models import (
+    AccessLog, Attendance, BankCharge, BankMandate, Course, Door, Exercise, Feature, GymClass, Member, Payment, Plan,
+    Subscription, Trainer,
+)
 
 admin.site.site_header = "إدارة الصالة الرياضية"
 admin.site.site_title = "الصالة الرياضية"
@@ -52,3 +55,48 @@ class AttendanceAdmin(admin.ModelAdmin):
 class GymClassAdmin(admin.ModelAdmin):
     list_display = ["name", "trainer", "day_of_week", "start_time", "end_time", "capacity"]
     filter_horizontal = ["members"]
+
+
+admin.site.register([Feature, Door])
+
+
+class ExerciseInline(admin.StackedInline):
+    model = Exercise
+    extra = 0
+
+
+@admin.register(Course)
+class CourseAdmin(admin.ModelAdmin):
+    list_display = ["title", "level", "feature", "is_active"]
+    inlines = [ExerciseInline]
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """سجلات يكتبها النظام فقط."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AccessLog)
+class AccessLogAdmin(ReadOnlyAdmin):
+    list_display = ["at", "door", "member", "action", "message"]
+    list_filter = ["door", "action"]
+
+
+@admin.register(BankMandate)
+class BankMandateAdmin(ReadOnlyAdmin):
+    list_display = ["member", "plan", "max_amount", "status", "approved_on", "last_error"]
+    list_filter = ["status"]
+
+
+@admin.register(BankCharge)
+class BankChargeAdmin(ReadOnlyAdmin):
+    list_display = ["created_at", "member", "amount", "status", "intent_id", "error"]
+    list_filter = ["status"]

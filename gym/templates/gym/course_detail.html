@@ -1,0 +1,18 @@
+{% extends "gym/base.html" %}
+{% block title %}{{ object.title }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ object.title }} <span class="badge bg-light text-dark fs-6">{{ object.get_level_display }}</span></h1><div class="d-flex gap-2">
+  <a href="{% url 'exercise_add' object.pk %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> تمرين</a>
+  <a href="{% url 'course_edit' object.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i></a>
+  <a href="{% url 'course_delete' object.pk %}" class="btn btn-outline-danger"><i class="bi bi-trash"></i></a></div></div>
+<p class="text-muted">{{ object.description }}</p>
+<div class="row g-3">{% for e in object.exercises.all %}
+  <div class="col-lg-6"><div class="card p-3 h-100">
+    <div class="d-flex justify-content-between"><h6 class="fw-bold">{{ forloop.counter }}. {{ e.name }}</h6><span class="text-nowrap">
+      <a href="{% url 'exercise_edit' e.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+      <a href="{% url 'exercise_delete' e.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a></span></div>
+    <p class="small text-muted mb-2">{{ e.muscles }} · {{ e.sets }} × {{ e.reps }} · راحة {{ e.rest_seconds }} ث</p>
+    <div class="row"><div class="col-sm-5">{{ e.svg }}</div>
+      <ol class="col-sm-7 small mb-0">{% for s in e.step_list %}<li>{{ s }}</li>{% endfor %}</ol></div>
+  </div></div>{% empty %}<p class="text-muted">أضف أول تمرين.</p>{% endfor %}</div>
+{% endblock %}

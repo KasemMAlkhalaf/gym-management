@@ -7,8 +7,8 @@
     {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
     <div class="row g-3">
       {% for field in form %}
-        <div class="{% if field.field.widget.input_type == 'checkbox' %}col-12 form-check ms-2{% elif field.name == 'notes' or field.name == 'description' or field.name == 'members' %}col-12{% else %}col-md-6{% endif %}">
-          {% if field.field.widget.input_type == 'checkbox' %}
+        <div class="{% if field.field.widget.input_type == 'checkbox' and not field.field.widget.allow_multiple_selected %}col-12 form-check ms-2{% elif field.field.widget.attrs.rows or field.name == 'members' or field.name == 'features' %}col-12{% else %}col-md-6{% endif %}">
+          {% if field.field.widget.input_type == 'checkbox' and not field.field.widget.allow_multiple_selected %}
             {{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
           {% else %}
             <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>

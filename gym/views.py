@@ -1,19 +1,28 @@
+import secrets
 from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib import messages
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, ProtectedError, Q, Sum
 from django.db.models.functions import TruncMonth
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
-from .forms import CheckInForm, GymClassForm, MemberForm, PaymentForm, PlanForm, SubscriptionForm, TrainerForm
-from .models import Attendance, GymClass, Member, Payment, Plan, Subscription, Trainer
+from . import access
+from .forms import (
+    CheckInForm, CourseForm, DoorForm, ExerciseForm, FeatureForm, GymClassForm, MemberForm, PaymentForm, PlanForm,
+    SubscriptionForm, TrainerForm,
+)
+from .mixins import StaffRequiredMixin
+from .models import (
+    AccessLog, Attendance, Course, Door, Exercise, Feature, GymClass, Member, Payment, Plan, Subscription, Trainer,
+)
 
 
 def active_member_ids(today=None):
@@ -22,7 +31,7 @@ def active_member_ids(today=None):
 
 
 # ---------------------------------------------------------------- Generic helpers
-class TitledMixin(LoginRequiredMixin):
+class TitledMixin(StaffRequiredMixin):
     title = ""
     success_message = ""
 
@@ -51,9 +60,16 @@ class BaseDelete(TitledMixin, DeleteView):
     template_name = "gym/confirm_delete.html"
     success_message = "تم الحذف بنجاح."
 
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ProtectedError:
+            messages.error(self.request, "لا يمكن الحذف لأنه مستخدم في بيانات أخرى.")
+            return redirect(self.get_success_url())
+
 
 # ---------------------------------------------------------------- Dashboard
-class DashboardView(LoginRequiredMixin, TemplateView):
+class DashboardView(StaffRequiredMixin, TemplateView):
     template_name = "gym/dashboard.html"
 
     def get_context_data(self, **kwargs):
@@ -95,7 +111,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 
 
 # ---------------------------------------------------------------- Members
-class MemberListView(LoginRequiredMixin, ListView):
+class MemberListView(StaffRequiredMixin, ListView):
     model = Member
     template_name = "gym/member_list.html"
     paginate_by = 20
@@ -122,7 +138,7 @@ class MemberListView(LoginRequiredMixin, ListView):
         return ctx
 
 
-class MemberDetailView(LoginRequiredMixin, DetailView):
+class MemberDetailView(StaffRequiredMixin, DetailView):
     model = Member
     template_name = "gym/member_detail.html"
 
@@ -134,6 +150,7 @@ class MemberDetailView(LoginRequiredMixin, DetailView):
         ctx["attendances"] = m.attendances.all()[:15]
         ctx["visits_month"] = m.attendances.filter(check_in__date__gte=timezone.localdate().replace(day=1)).count()
         ctx["balance"] = sum((s.balance for s in ctx["subscriptions"]), Decimal(0))
+        ctx["mandate"] = m.active_mandate
         return ctx
 
 
@@ -157,6 +174,30 @@ class MemberUpdateView(BaseUpdate):
         return reverse("member_detail", args=[self.object.pk])
 
 
+class MemberAccountView(StaffRequiredMixin, View):
+    """ينشئ حساب دخول للعضو أو يعطيه كلمة مرور جديدة. تظهر الكلمة مرة واحدة."""
+
+    ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+    @transaction.atomic
+    def post(self, request, pk):
+        member = get_object_or_404(Member, pk=pk)
+        password = "".join(secrets.choice(self.ALPHABET) for _ in range(8))
+        User = get_user_model()
+        if member.user is None:
+            if User.objects.filter(username=member.phone).exists():
+                messages.error(request, "رقم الهاتف مستخدم كاسم حساب آخر.")
+                return redirect("member_detail", pk=pk)
+            member.user = User.objects.create_user(member.phone, password=password)
+            member.save(update_fields=["user"])
+        else:
+            member.user.set_password(password)
+            member.user.save(update_fields=["password"])
+            member.tokens.all().delete()
+        messages.success(request, f"حساب التطبيق: الهاتف {member.phone} وكلمة المرور {password} — أعطِها للعضو الآن، لن تظهر مجدداً.")
+        return redirect("member_detail", pk=pk)
+
+
 class MemberDeleteView(BaseDelete):
     model = Member
     title = "حذف عضو"
@@ -164,9 +205,9 @@ class MemberDeleteView(BaseDelete):
 
 
 # ---------------------------------------------------------------- Plans
-class PlanListView(LoginRequiredMixin, ListView):
+class PlanListView(StaffRequiredMixin, ListView):
     template_name = "gym/plan_list.html"
-    queryset = Plan.objects.annotate(subs=Count("subscriptions"))
+    queryset = Plan.objects.annotate(subs=Count("subscriptions")).prefetch_related("features")
 
 
 class PlanCreateView(BaseCreate):
@@ -198,7 +239,7 @@ class PlanDeleteView(BaseDelete):
 
 
 # ---------------------------------------------------------------- Trainers
-class TrainerListView(LoginRequiredMixin, ListView):
+class TrainerListView(StaffRequiredMixin, ListView):
     template_name = "gym/trainer_list.html"
     queryset = Trainer.objects.annotate(members_count=Count("members", distinct=True), classes_count=Count("classes", distinct=True))
 
@@ -226,7 +267,7 @@ class TrainerDeleteView(BaseDelete):
 
 
 # ---------------------------------------------------------------- Subscriptions
-class SubscriptionListView(LoginRequiredMixin, ListView):
+class SubscriptionListView(StaffRequiredMixin, ListView):
     template_name = "gym/subscription_list.html"
     paginate_by = 25
 
@@ -260,10 +301,7 @@ class SubscriptionCreateView(BaseCreate):
         if member_id:
             member = get_object_or_404(Member, pk=member_id)
             initial["member"] = member
-            # التجديد يبدأ بعد انتهاء آخر اشتراك إن كان ما يزال سارياً
-            last = member.subscriptions.order_by("-end_date").first()
-            if last and last.end_date >= timezone.localdate():
-                initial["start_date"] = last.end_date + timedelta(days=1)
+            initial["start_date"] = member.next_start_date
         return initial
 
     @transaction.atomic
@@ -288,7 +326,7 @@ class SubscriptionDeleteView(BaseDelete):
 
 
 # ---------------------------------------------------------------- Payments
-class PaymentListView(LoginRequiredMixin, ListView):
+class PaymentListView(StaffRequiredMixin, ListView):
     template_name = "gym/payment_list.html"
     paginate_by = 30
 
@@ -340,7 +378,7 @@ class PaymentDeleteView(BaseDelete):
 
 
 # ---------------------------------------------------------------- Attendance
-class CheckInView(LoginRequiredMixin, View):
+class CheckInView(StaffRequiredMixin, View):
     template_name = "gym/checkin.html"
 
     def context(self, form):
@@ -363,7 +401,7 @@ class CheckInView(LoginRequiredMixin, View):
             member = Member.objects.filter(cond).first()
             if not member:
                 messages.error(request, "لا يوجد عضو بهذا الرقم.")
-            elif Attendance.objects.filter(member=member, check_out__isnull=True, check_in__date=timezone.localdate()).exists():
+            elif member.open_attendance:
                 messages.warning(request, f"{member} مسجّل دخوله مسبقاً.")
             else:
                 sub = member.current_subscription
@@ -376,7 +414,7 @@ class CheckInView(LoginRequiredMixin, View):
         return render(request, self.template_name, self.context(form))
 
 
-class CheckOutView(LoginRequiredMixin, View):
+class CheckOutView(StaffRequiredMixin, View):
     def post(self, request, pk):
         att = get_object_or_404(Attendance, pk=pk, check_out__isnull=True)
         att.check_out = timezone.now()
@@ -385,7 +423,7 @@ class CheckOutView(LoginRequiredMixin, View):
         return redirect(request.POST.get("next") or "checkin")
 
 
-class AttendanceListView(LoginRequiredMixin, ListView):
+class AttendanceListView(StaffRequiredMixin, ListView):
     template_name = "gym/attendance_list.html"
     paginate_by = 50
 
@@ -403,7 +441,7 @@ class AttendanceListView(LoginRequiredMixin, ListView):
 
 
 # ---------------------------------------------------------------- Classes
-class ClassScheduleView(LoginRequiredMixin, TemplateView):
+class ClassScheduleView(StaffRequiredMixin, TemplateView):
     template_name = "gym/class_list.html"
 
     def get_context_data(self, **kwargs):
@@ -436,3 +474,149 @@ class ClassDeleteView(BaseDelete):
     model = GymClass
     title = "حذف حصة"
     success_url = reverse_lazy("class_list")
+
+
+# ---------------------------------------------------------------- الخصائص
+class FeatureListView(StaffRequiredMixin, ListView):
+    template_name = "gym/feature_list.html"
+    queryset = Feature.objects.prefetch_related("plans", "doors")
+
+
+class FeatureCreateView(BaseCreate):
+    model = Feature
+    form_class = FeatureForm
+    title = "إضافة خاصية"
+    success_message = "تمت إضافة الخاصية."
+    success_url = reverse_lazy("feature_list")
+
+
+class FeatureUpdateView(BaseUpdate):
+    model = Feature
+    form_class = FeatureForm
+    title = "تعديل خاصية"
+    success_message = "تم حفظ الخاصية."
+    success_url = reverse_lazy("feature_list")
+
+
+class FeatureDeleteView(BaseDelete):
+    model = Feature
+    title = "حذف خاصية"
+    success_url = reverse_lazy("feature_list")
+
+
+# ---------------------------------------------------------------- الأبواب
+class GateView(StaffRequiredMixin, TemplateView):
+    """شاشة الباب: تبقى مفتوحة على جهاز عند المدخل وتمسح رموز الأعضاء."""
+
+    template_name = "gym/gate.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["doors"] = Door.objects.filter(is_active=True)
+        return ctx
+
+    def post(self, request):
+        door = get_object_or_404(Door, pk=request.POST.get("door"), is_active=True)
+        return JsonResponse(access.scan(door, request.POST.get("token", "")))
+
+
+class DoorListView(StaffRequiredMixin, ListView):
+    template_name = "gym/door_list.html"
+    queryset = Door.objects.select_related("feature")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["logs"] = AccessLog.objects.select_related("door", "member")[:30]
+        ctx["scan_url"] = self.request.build_absolute_uri(reverse("door_scan"))
+        return ctx
+
+
+class DoorCreateView(BaseCreate):
+    model = Door
+    form_class = DoorForm
+    title = "إضافة باب"
+    success_message = "تمت إضافة الباب."
+    success_url = reverse_lazy("door_list")
+
+
+class DoorUpdateView(BaseUpdate):
+    model = Door
+    form_class = DoorForm
+    title = "تعديل باب"
+    success_message = "تم حفظ الباب."
+    success_url = reverse_lazy("door_list")
+
+
+class DoorDeleteView(BaseDelete):
+    model = Door
+    title = "حذف باب"
+    success_url = reverse_lazy("door_list")
+
+
+# ---------------------------------------------------------------- الكورسات
+class CourseListView(StaffRequiredMixin, ListView):
+    template_name = "gym/course_list.html"
+    queryset = Course.objects.select_related("trainer", "feature").annotate(n=Count("exercises"))
+
+
+class CourseDetailView(StaffRequiredMixin, DetailView):
+    model = Course
+    template_name = "gym/course_detail.html"
+
+
+class CourseCreateView(BaseCreate):
+    model = Course
+    form_class = CourseForm
+    title = "إضافة كورس"
+    success_message = "تمت إضافة الكورس. أضف تمارينه الآن."
+
+    def get_success_url(self):
+        return reverse("course_detail", args=[self.object.pk])
+
+
+class CourseUpdateView(BaseUpdate):
+    model = Course
+    form_class = CourseForm
+    title = "تعديل كورس"
+    success_message = "تم حفظ الكورس."
+
+    def get_success_url(self):
+        return reverse("course_detail", args=[self.object.pk])
+
+
+class CourseDeleteView(BaseDelete):
+    model = Course
+    title = "حذف كورس"
+    success_url = reverse_lazy("course_list")
+
+
+class ExerciseCreateView(BaseCreate):
+    model = Exercise
+    form_class = ExerciseForm
+    title = "إضافة تمرين"
+    success_message = "تمت إضافة التمرين."
+
+    def form_valid(self, form):
+        form.instance.course = get_object_or_404(Course, pk=self.kwargs["course"])
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("course_detail", args=[self.object.course_id])
+
+
+class ExerciseUpdateView(BaseUpdate):
+    model = Exercise
+    form_class = ExerciseForm
+    title = "تعديل تمرين"
+    success_message = "تم حفظ التمرين."
+
+    def get_success_url(self):
+        return reverse("course_detail", args=[self.object.course_id])
+
+
+class ExerciseDeleteView(BaseDelete):
+    model = Exercise
+    title = "حذف تمرين"
+
+    def get_success_url(self):
+        return reverse("course_detail", args=[self.object.course_id])

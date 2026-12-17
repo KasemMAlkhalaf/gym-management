@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import GymClass, Member, Payment, Plan, Subscription, Trainer
+from .models import Course, Door, Exercise, Feature, GymClass, Member, Payment, Plan, Subscription, Trainer
 
 
 class BootstrapMixin:
@@ -10,7 +10,9 @@ class BootstrapMixin:
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             w = field.widget
-            if isinstance(w, forms.CheckboxInput):
+            if isinstance(w, forms.CheckboxSelectMultiple):
+                continue  # الفئة توضع على الإطار أيضاً وتفسده؛ التنسيق في style.css
+            elif isinstance(w, forms.CheckboxInput):
                 w.attrs["class"] = "form-check-input"
             elif isinstance(w, (forms.Select, forms.SelectMultiple)):
                 w.attrs["class"] = "form-select"
@@ -36,8 +38,8 @@ class MemberForm(BootstrapMixin, forms.ModelForm):
 class PlanForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Plan
-        fields = ["name", "duration_days", "price", "description", "is_active"]
-        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+        fields = ["name", "duration_days", "price", "description", "features", "is_active"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3}), "features": forms.CheckboxSelectMultiple}
 
 
 class TrainerForm(BootstrapMixin, forms.ModelForm):
@@ -52,7 +54,7 @@ class SubscriptionForm(BootstrapMixin, forms.ModelForm):
         label="المبلغ المدفوع الآن", required=False, min_value=0, max_digits=10, decimal_places=2,
         help_text="اتركه فارغاً لدفع كامل السعر، أو 0 للتسجيل دون دفع.",
     )
-    method = forms.ChoiceField(label="طريقة الدفع", choices=Payment.METHOD_CHOICES)
+    method = forms.ChoiceField(label="طريقة الدفع", choices=Payment.MANUAL_METHODS)
 
     class Meta:
         model = Subscription
@@ -79,6 +81,7 @@ class PaymentForm(BootstrapMixin, forms.ModelForm):
         if member:
             qs = qs.filter(member_id=getattr(member, "pk", member))
         self.fields["subscription"].queryset = qs
+        self.fields["method"].choices = Payment.MANUAL_METHODS
 
     def clean(self):
         data = super().clean()
@@ -103,6 +106,33 @@ class GymClassForm(BootstrapMixin, forms.ModelForm):
         if members is not None and cap is not None and len(members) > cap:
             self.add_error("members", f"عدد المشتركين ({len(members)}) يتجاوز سعة الحصة ({cap}).")
         return data
+
+
+class FeatureForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Feature
+        fields = ["name", "icon", "description", "order"]
+
+
+class DoorForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Door
+        fields = ["name", "feature", "is_active"]
+
+
+class CourseForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Course
+        fields = ["title", "level", "trainer", "feature", "description", "order", "is_active"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
+class ExerciseForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Exercise
+        fields = ["name", "muscles", "equipment", "sets", "reps", "rest_seconds", "steps", "mistakes", "breathing",
+                  "figure", "video_url", "order"]
+        widgets = {"steps": forms.Textarea(attrs={"rows": 6}), "mistakes": forms.Textarea(attrs={"rows": 3})}
 
 
 class CheckInForm(BootstrapMixin, forms.Form):

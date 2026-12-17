@@ -1,0 +1,4 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>جيم برو</title></head>
+<body style="font-family:Cairo,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center">
+<div><h1>هذه الصفحة لموظفي النادي</h1><p>إن كنت عضواً فاستخدم تطبيق جيم برو على هاتفك.</p>
+{% if request.user.is_authenticated %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>تسجيل الخروج</button></form>{% endif %}</div></body></html>
