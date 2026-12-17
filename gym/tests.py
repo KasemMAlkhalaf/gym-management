@@ -5,15 +5,17 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Attendance, Member, Payment, Plan, Subscription
+from .models import Attendance, Branch, Member, Payment, Plan, Staff, Subscription
 
 
 class GymTests(TestCase):
     def setUp(self):
+        self.branch = Branch.objects.create(name="الفرع")
         self.user = get_user_model().objects.create_user("staff", password="pw", is_staff=True)
+        Staff.objects.create(user=self.user, full_name="مدير", role=Staff.MANAGER, branch=self.branch)
         self.client.login(username="staff", password="pw")
         self.plan = Plan.objects.create(name="شهري", duration_days=30, price=100)
-        self.member = Member.objects.create(full_name="أحمد", phone="0911111111")
+        self.member = Member.objects.create(full_name="أحمد", phone="0911111111", branch=self.branch)
 
     def test_subscription_defaults(self):
         today = timezone.localdate()
@@ -48,7 +50,7 @@ class GymTests(TestCase):
 
     def test_all_pages_render(self):
         Subscription.objects.create(member=self.member, plan=self.plan)
-        for name in ["dashboard", "member_list", "member_add", "plan_list", "plan_add", "trainer_list",
+        for name in ["dashboard", "member_list", "member_add", "plan_list", "trainer_list", "staff_list", "staff_add",
                      "trainer_add", "subscription_list", "subscription_add", "payment_list", "payment_add",
                      "checkin", "attendance_list", "class_list", "class_add"]:
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)

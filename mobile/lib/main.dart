@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'account.dart';
 import 'api.dart';
 import 'courses.dart';
 import 'home.dart';
@@ -119,7 +120,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-              const Text('كلمة المرور تأخذها من استقبال النادي.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 13)),
+              TextButton(
+                key: const ValueKey('forgot'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ForgotScreen(phone: _phone.text.trim()))),
+                child: const Text('نسيت كلمة المرور؟', style: TextStyle(color: Colors.white70)),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('register'),
+                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), minimumSize: const Size(64, 46)),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RegisterScreen())),
+                icon: const Icon(Icons.person_add),
+                label: const Text('ليس لديك حساب؟ أنشئ حساباً'),
+              ),
             ]),
           ),
         ),

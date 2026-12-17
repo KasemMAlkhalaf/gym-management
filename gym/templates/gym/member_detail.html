@@ -8,10 +8,10 @@
     {% if s %}<span class="badge bg-success fs-6">ساري حتى {{ s.end_date|date:"Y-m-d" }}</span>{% else %}<span class="badge bg-secondary fs-6">لا يوجد اشتراك ساري</span>{% endif %}
   </h1>
   <div class="d-flex gap-2">
-    <a href="{% url 'subscription_add' %}?member={{ m.pk }}" class="btn btn-success"><i class="bi bi-arrow-repeat"></i> اشتراك / تجديد</a>
-    <a href="{% url 'payment_add' %}?member={{ m.pk }}" class="btn btn-outline-dark"><i class="bi bi-cash"></i> دفعة</a>
-    <a href="{% url 'member_edit' m.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i></a>
-    <a href="{% url 'member_delete' m.pk %}" class="btn btn-outline-danger"><i class="bi bi-trash"></i></a>
+    {% if access.can.subscriptions_add %}<a href="{% url 'subscription_add' %}?member={{ m.pk }}" class="btn btn-success"><i class="bi bi-arrow-repeat"></i> اشتراك / تجديد</a>{% endif %}
+    {% if access.can.payments_add %}<a href="{% url 'payment_add' %}?member={{ m.pk }}" class="btn btn-outline-dark"><i class="bi bi-cash"></i> دفعة</a>{% endif %}
+    {% if access.can.members_edit %}<a href="{% url 'member_edit' m.pk %}" class="btn btn-outline-primary" title="تعديل"><i class="bi bi-pencil"></i></a>{% endif %}
+    {% if access.can.members_delete %}<a href="{% url 'member_delete' m.pk %}" class="btn btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></a>{% endif %}
   </div>
 </div>
 
@@ -21,6 +21,7 @@
       <h6 class="fw-bold mb-3">البيانات الشخصية</h6>
       <dl class="row mb-0 small">
         <dt class="col-5">الهاتف</dt><dd class="col-7" dir="ltr" style="text-align:right">{{ m.phone }}</dd>
+        <dt class="col-5">الفرع</dt><dd class="col-7">{{ m.branch|default:"—" }}</dd>
         <dt class="col-5">الجنس</dt><dd class="col-7">{{ m.get_gender_display }}</dd>
         <dt class="col-5">تاريخ الميلاد</dt><dd class="col-7">{{ m.birth_date|date:"Y-m-d"|default:"—" }}</dd>
         <dt class="col-5">العنوان</dt><dd class="col-7">{{ m.address|default:"—" }}</dd>
@@ -34,19 +35,44 @@
       </dl>
       {% if m.notes %}<hr><p class="small mb-0">{{ m.notes|linebreaksbr }}</p>{% endif %}
     </div>
-    <div class="card p-3 mt-3">
-      <h6 class="fw-bold mb-2"><i class="bi bi-phone"></i> تطبيق العضو</h6>
-      <p class="small mb-2">{% if m.user %}لديه حساب. الدخول برقم هاتفه.{% else %}لا يوجد حساب بعد.{% endif %}
-        {% if mandate %}<br><span class="badge bg-success-subtle text-success">خصم تلقائي: {{ mandate.plan.name }}</span>{% endif %}
-        {% if mandate.last_error %}<br><span class="text-danger">{{ mandate.last_error }}</span>{% endif %}</p>
-      <form method="post" action="{% url 'member_account' m.pk %}">{% csrf_token %}
-        <button class="btn btn-sm btn-outline-dark w-100">{% if m.user %}كلمة مرور جديدة{% else %}إنشاء حساب{% endif %}</button></form>
+    <div class="card p-3 mt-3 {% if account.request %}border-warning{% endif %}" id="account">
+      <h6 class="fw-bold mb-2"><i class="bi bi-phone"></i> حساب التطبيق</h6>
+      {% if account.request %}
+        <div class="alert alert-warning small py-2 mb-2"><i class="bi bi-key"></i> طلب كلمة مرور جديدة من التطبيق قبل {{ account.request.created_at|timesince }}.
+          تأكد أنه صاحب الرقم ثم أعطه كلمة جديدة.</div>
+      {% endif %}
+      {% if m.user %}
+      <dl class="row mb-2 small">
+        <dt class="col-5">اسم الدخول</dt><dd class="col-7" dir="ltr" style="text-align:right">{{ m.user.username }}</dd>
+        <dt class="col-5">الحالة</dt><dd class="col-7">{% if m.user.is_active %}<span class="badge bg-success">يعمل</span>{% else %}<span class="badge bg-danger">موقوف</span>{% endif %}</dd>
+        <dt class="col-5">أُنشئ</dt><dd class="col-7">{{ m.user.date_joined|date:"Y-m-d" }} · {{ m.get_source_display }}</dd>
+        <dt class="col-5">آخر دخول للتطبيق</dt><dd class="col-7">{{ account.last_app_login|date:"Y-m-d H:i"|default:"لم يدخل بعد" }}</dd>
+        <dt class="col-5">أجهزة مسجّلة</dt><dd class="col-7">{{ account.sessions }}</dd>
+        <dt class="col-5">كلمة المرور</dt><dd class="col-7 text-muted">محفوظة مشفّرة ولا تُعرض؛ لمن نسيها أعطه كلمة جديدة.</dd>
+        {% if account.last_reset %}<dt class="col-5">آخر كلمة جديدة</dt><dd class="col-7">{{ account.last_reset.handled_at|date:"Y-m-d" }}
+          {% if account.last_reset.handled_by.staff %}· {{ account.last_reset.handled_by.staff.full_name }}{% endif %}</dd>{% endif %}
+      </dl>
+      {% else %}
+      <p class="small mb-2">لا يوجد حساب بعد. أنشئ له حساباً، أو يستطيع إنشاءه بنفسه من التطبيق إن لم يكن رقمه مسجّلاً.</p>
+      {% endif %}
+      {% if mandate %}<p class="small mb-2"><span class="badge bg-success-subtle text-success">خصم تلقائي: {{ mandate.plan.name }}</span>
+        {% if mandate.last_error %}<br><span class="text-danger">{{ mandate.last_error }}</span>{% endif %}</p>{% endif %}
+      {% if access.can.members_account %}
+      <div class="d-flex gap-2">
+        <form method="post" action="{% url 'member_account' m.pk %}" class="flex-grow-1">{% csrf_token %}
+          <button class="btn btn-sm {% if account.request %}btn-warning{% else %}btn-outline-dark{% endif %} w-100" name="action" value="password">
+            {% if m.user %}كلمة مرور جديدة{% else %}إنشاء حساب{% endif %}</button></form>
+        {% if m.user %}<form method="post" action="{% url 'member_account' m.pk %}">{% csrf_token %}
+          {% if m.user.is_active %}<button class="btn btn-sm btn-outline-danger" name="action" value="disable" title="يخرجه من التطبيق ويمنعه من الدخول">إيقاف</button>
+          {% else %}<button class="btn btn-sm btn-outline-success" name="action" value="enable">تفعيل</button>{% endif %}</form>{% endif %}
+      </div>
+      {% endif %}
     </div>
     <div class="card p-3 mt-3">
       <h6 class="fw-bold mb-3">آخر الزيارات</h6>
       {% for a in attendances %}
         <div class="d-flex justify-content-between small border-bottom py-1">
-          <span>{{ a.check_in|date:"Y-m-d" }}</span>
+          <span>{{ a.check_in|date:"Y-m-d" }}{% if a.branch_id and a.branch_id != m.branch_id %} <small class="text-muted">· {{ a.branch }}</small>{% endif %}</span>
           <span>{{ a.check_in|time:"H:i" }} → {{ a.check_out|time:"H:i"|default:"…" }}</span>
         </div>
       {% empty %}<p class="text-muted small mb-0">لا توجد زيارات.</p>{% endfor %}
@@ -65,8 +91,8 @@
             <td>{{ sub.price|floatformat:0|intcomma }}</td><td>{{ sub.amount_paid|floatformat:0|intcomma }}</td>
             <td>{% if sub.balance > 0 %}<span class="text-danger fw-bold">{{ sub.balance|floatformat:0|intcomma }}</span>{% else %}✔{% endif %}</td>
             <td class="text-nowrap">
-              {% if sub.balance > 0 %}<a href="{% url 'payment_add' %}?subscription={{ sub.pk }}" class="btn btn-sm btn-outline-success">سداد</a>{% endif %}
-              <a href="{% url 'subscription_delete' sub.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>
+              {% if sub.balance > 0 and access.can.payments_add %}<a href="{% url 'payment_add' %}?subscription={{ sub.pk }}" class="btn btn-sm btn-outline-success">سداد</a>{% endif %}
+              {% if access.can.subscriptions_delete %}<a href="{% url 'subscription_delete' sub.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>{% endif %}
             </td>
           </tr>
         {% empty %}<tr><td colspan="7" class="text-muted">لا توجد اشتراكات.</td></tr>{% endfor %}
@@ -76,11 +102,12 @@
     <div class="card p-3">
       <h6 class="fw-bold mb-3">المدفوعات</h6>
       <table class="table table-sm mb-0">
-        <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظة</th></tr></thead>
+        <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظة</th><th>سجّلها</th></tr></thead>
         <tbody>
         {% for p in payments %}
-          <tr><td>{{ p.paid_on|date:"Y-m-d" }}</td><td>{{ p.amount|floatformat:0|intcomma }}</td><td>{{ p.get_method_display }}</td><td>{{ p.note }}</td></tr>
-        {% empty %}<tr><td colspan="4" class="text-muted">لا توجد مدفوعات.</td></tr>{% endfor %}
+          <tr><td>{{ p.paid_on|date:"Y-m-d" }}</td><td>{{ p.amount|floatformat:0|intcomma }}</td><td>{{ p.get_method_display }}</td><td>{{ p.note }}</td>
+            <td class="small text-muted">{% if p.created_by.staff %}{{ p.created_by.staff.full_name }}{% elif p.created_by %}{{ p.created_by.username }}{% elif p.method == 'teryaq' %}التطبيق{% else %}—{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-muted">لا توجد مدفوعات.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>

@@ -14,27 +14,42 @@
 {% if user.is_authenticated %}
 <div class="d-flex">
   <nav class="sidebar d-flex flex-column p-3">
-    <a href="{% url 'dashboard' %}" class="brand mb-4"><i class="bi bi-lightning-charge-fill"></i> جيم برو</a>
-    {% with u=request.resolver_match.url_name %}
+    <a href="{% url 'dashboard' %}" class="brand mb-3"><i class="bi bi-lightning-charge-fill"></i> جيم برو</a>
+    {% if access.is_owner %}
+    <form method="post" action="{% url 'branch_pick' %}" class="mb-3">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <select name="branch" class="form-select form-select-sm branch-pick" onchange="this.form.submit()" aria-label="الفرع">
+        <option value="">كل الفروع</option>
+        {% for b in all_branches %}<option value="{{ b.pk }}" {% if access.branch.pk == b.pk %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+      </select>
+    </form>
+    {% elif access.branch %}
+    <div class="branch-pick small mb-3"><i class="bi bi-geo-alt"></i> {{ access.branch.name }}</div>
+    {% endif %}
+    {% with u=request.resolver_match.url_name c=access.can %}
     <ul class="nav flex-column gap-1">
       <li><a class="nav-link {% if u == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"><i class="bi bi-speedometer2"></i> لوحة التحكم</a></li>
-      <li><a class="nav-link {% if u == 'checkin' %}active{% endif %}" href="{% url 'checkin' %}"><i class="bi bi-door-open"></i> تسجيل الدخول</a></li>
-      <li><a class="nav-link {% if 'member' in u %}active{% endif %}" href="{% url 'member_list' %}"><i class="bi bi-people"></i> الأعضاء</a></li>
+      {% if c.checkin %}<li><a class="nav-link {% if u == 'checkin' %}active{% endif %}" href="{% url 'checkin' %}"><i class="bi bi-door-open"></i> تسجيل الدخول</a></li>{% endif %}
+      {% if c.members_view %}<li><a class="nav-link {% if 'member' in u %}active{% endif %}" href="{% url 'member_list' %}"><i class="bi bi-people"></i> الأعضاء</a></li>{% endif %}
       <li><a class="nav-link {% if 'subscription' in u %}active{% endif %}" href="{% url 'subscription_list' %}"><i class="bi bi-card-checklist"></i> الاشتراكات</a></li>
-      <li><a class="nav-link {% if 'payment' in u %}active{% endif %}" href="{% url 'payment_list' %}"><i class="bi bi-cash-coin"></i> المدفوعات</a></li>
-      <li><a class="nav-link {% if 'attendance' in u %}active{% endif %}" href="{% url 'attendance_list' %}"><i class="bi bi-calendar-check"></i> سجل الحضور</a></li>
+      {% if c.payments_view %}<li><a class="nav-link {% if 'payment' in u %}active{% endif %}" href="{% url 'payment_list' %}"><i class="bi bi-cash-coin"></i> المدفوعات</a></li>{% endif %}
+      {% if c.checkin %}<li><a class="nav-link {% if 'attendance' in u %}active{% endif %}" href="{% url 'attendance_list' %}"><i class="bi bi-calendar-check"></i> سجل الحضور</a></li>{% endif %}
       <li><a class="nav-link {% if 'class' in u %}active{% endif %}" href="{% url 'class_list' %}"><i class="bi bi-calendar-week"></i> جدول الحصص</a></li>
       <li><a class="nav-link {% if 'trainer' in u %}active{% endif %}" href="{% url 'trainer_list' %}"><i class="bi bi-person-badge"></i> المدرّبون</a></li>
       <li><a class="nav-link {% if 'plan' in u %}active{% endif %}" href="{% url 'plan_list' %}"><i class="bi bi-tags"></i> الباقات</a></li>
       <li><a class="nav-link {% if 'feature' in u %}active{% endif %}" href="{% url 'feature_list' %}"><i class="bi bi-stars"></i> خصائص الباقات</a></li>
       <li><a class="nav-link {% if 'course' in u or 'exercise' in u %}active{% endif %}" href="{% url 'course_list' %}"><i class="bi bi-mortarboard"></i> الكورسات</a></li>
-      <li><a class="nav-link {% if 'door' in u %}active{% endif %}" href="{% url 'door_list' %}"><i class="bi bi-door-closed"></i> الأبواب</a></li>
-      <li><a class="nav-link" href="{% url 'gate' %}"><i class="bi bi-qr-code-scan"></i> شاشة الباب (QR)</a></li>
+      {% if c.doors_edit %}<li><a class="nav-link {% if 'door' in u %}active{% endif %}" href="{% url 'door_list' %}"><i class="bi bi-door-closed"></i> الأبواب</a></li>{% endif %}
+      {% if c.checkin %}<li><a class="nav-link" href="{% url 'gate' %}"><i class="bi bi-qr-code-scan"></i> شاشة الباب (QR)</a></li>{% endif %}
+      {% if c.staff_manage or c.branches_manage %}<li class="nav-sep">الإدارة</li>{% endif %}
+      {% if c.staff_manage %}<li><a class="nav-link {% if 'staff' in u %}active{% endif %}" href="{% url 'staff_list' %}"><i class="bi bi-person-gear"></i> الموظفون والصلاحيات</a></li>{% endif %}
+      {% if c.branches_manage %}<li><a class="nav-link {% if 'branch' in u %}active{% endif %}" href="{% url 'branch_list' %}"><i class="bi bi-buildings"></i> الفروع</a></li>{% endif %}
     </ul>
     {% endwith %}
     <div class="mt-auto pt-3 border-top border-secondary small">
-      <div class="text-white-50 mb-2"><i class="bi bi-person-circle"></i> {{ user.get_username }}</div>
-      {% if user.is_staff %}<a href="{% url 'admin:index' %}" class="d-block text-white-50 mb-2"><i class="bi bi-gear"></i> لوحة الإدارة</a>{% endif %}
+      <div class="text-white-50 mb-2"><i class="bi bi-person-circle"></i> {{ access.name|default:user.get_username }}
+        {% if access.staff %}<br><span class="badge bg-secondary">{{ access.staff.get_role_display }}</span>{% elif access.is_owner %}<br><span class="badge bg-secondary">مالك الشركة</span>{% endif %}</div>
+      {% if user.is_superuser %}<a href="{% url 'admin:index' %}" class="d-block text-white-50 mb-2"><i class="bi bi-gear"></i> لوحة Django</a>{% endif %}
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}
         <button class="btn btn-sm btn-outline-light w-100"><i class="bi bi-box-arrow-left"></i> تسجيل الخروج</button>
       </form>

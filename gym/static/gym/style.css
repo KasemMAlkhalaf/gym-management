@@ -47,3 +47,10 @@ a { text-decoration: none; }
 #id_features { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .5rem; }
 #id_features label { display: flex; gap: .5rem; align-items: center; background: #f9fafb; border-radius: .5rem; padding: .5rem .75rem; cursor: pointer; }
 #id_features input { width: 1.1rem; height: 1.1rem; accent-color: var(--brand); }
+
+/* الفروع والصلاحيات */
+.branch-pick { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.2); }
+div.branch-pick { padding: .35rem .6rem; border-radius: .4rem; }
+.branch-pick option { color: #000; }
+.nav-sep { color: rgba(255,255,255,.4); font-size: .75rem; margin: .6rem .75rem .1rem; }
+.perm-yes { color: #198754; } .perm-no { color: #ced4da; }

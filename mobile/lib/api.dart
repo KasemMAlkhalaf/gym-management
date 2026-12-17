@@ -114,6 +114,12 @@ class Api {
     signedIn.value = true;
   }
 
+  Future<void> register({required String name, required String phone, required String password, required int branch}) async {
+    final data = await post('register', {'name': name, 'phone': phone, 'password': password, 'branch': branch});
+    await tokens.write('${data['token']}');
+    signedIn.value = true;
+  }
+
   Future<void> logout() async {
     try {
       await post('logout');

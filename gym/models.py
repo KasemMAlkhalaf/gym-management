@@ -9,6 +9,46 @@ from django.db.models import Q
 from django.utils import timezone
 
 
+class Branch(models.Model):
+    """فرع من فروع النادي. الباقات والخصائص والكورسات مشتركة بين الفروع، واشتراك العضو يفتح كل الفروع."""
+
+    name = models.CharField("اسم الفرع", max_length=100, unique=True)
+    address = models.CharField("العنوان", max_length=255, blank=True)
+    phone = models.CharField("هاتف الفرع", max_length=30, blank=True)
+    is_active = models.BooleanField("يعمل", default=True)
+
+    class Meta:
+        verbose_name = "فرع"
+        verbose_name_plural = "الفروع"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+
+class Staff(models.Model):
+    """موظف يدخل لوحة الإدارة. المالك يرى كل الفروع، وغيره يرى فرعه فقط."""
+
+    OWNER, MANAGER, FLOOR, RECEPTION = "owner", "manager", "floor", "reception"
+    ROLES = [(OWNER, "مالك الشركة"), (MANAGER, "مدير فرع"), (FLOOR, "مدير صالة"), (RECEPTION, "موظف استقبال")]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, verbose_name="حساب الدخول", on_delete=models.CASCADE, related_name="staff")
+    full_name = models.CharField("الاسم الكامل", max_length=150)
+    phone = models.CharField("الهاتف", max_length=30, blank=True)
+    role = models.CharField("الصلاحية", max_length=10, choices=ROLES, default=RECEPTION)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="staff",
+                               help_text="المالك بلا فرع: يرى كل الفروع.")
+    created_at = models.DateTimeField("تاريخ الإضافة", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "موظف"
+        verbose_name_plural = "الموظفون"
+        ordering = ["branch_id", "role", "full_name"]
+
+    def __str__(self):
+        return f"{self.full_name} ({self.get_role_display()})"
+
+
 class Feature(models.Model):
     """خاصية يعطيها الاشتراك: الساونا، المسبح، الحصص..."""
 
@@ -51,6 +91,7 @@ class Trainer(models.Model):
     phone = models.CharField("الهاتف", max_length=30, blank=True)
     specialty = models.CharField("الاختصاص", max_length=100, blank=True)
     salary = models.DecimalField("الراتب", max_digits=10, decimal_places=2, default=0)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="trainers")
     hired_on = models.DateField("تاريخ التعيين", default=timezone.localdate)
     is_active = models.BooleanField("على رأس العمل", default=True)
 
@@ -65,6 +106,7 @@ class Trainer(models.Model):
 
 class Member(models.Model):
     GENDER_CHOICES = [("M", "ذكر"), ("F", "أنثى")]
+    SOURCES = [("staff", "سجّله الاستقبال"), ("app", "أنشأ حسابه من التطبيق")]
 
     # حساب العضو لدخول صفحته (اسم المستخدم = رقم الهاتف)
     user = models.OneToOneField(settings.AUTH_USER_MODEL, verbose_name="حساب الدخول", on_delete=models.SET_NULL,
@@ -81,6 +123,8 @@ class Member(models.Model):
     )
     notes = models.TextField("ملاحظات", blank=True)
     joined_on = models.DateField("تاريخ الانتساب", default=timezone.localdate)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="members")
+    source = models.CharField("طريقة التسجيل", max_length=5, choices=SOURCES, default="staff", editable=False)
 
     class Meta:
         verbose_name = "عضو"
@@ -196,6 +240,8 @@ class Payment(models.Model):
     method = models.CharField("طريقة الدفع", max_length=10, choices=METHOD_CHOICES, default="cash")
     paid_on = models.DateField("تاريخ الدفع", default=timezone.localdate)
     note = models.CharField("ملاحظة", max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="سجّلها", on_delete=models.SET_NULL, null=True, blank=True,
+                                   editable=False, related_name="+")
 
     class Meta:
         verbose_name = "دفعة"
@@ -213,6 +259,7 @@ class Attendance(models.Model):
     member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="attendances")
     check_in = models.DateTimeField("وقت الدخول", default=timezone.now)
     check_out = models.DateTimeField("وقت الخروج", null=True, blank=True)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="attendances")
 
     class Meta:
         verbose_name = "حضور"
@@ -247,6 +294,7 @@ class GymClass(models.Model):
     start_time = models.TimeField("وقت البدء")
     end_time = models.TimeField("وقت الانتهاء")
     capacity = models.PositiveIntegerField("السعة", default=20)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="classes")
     members = models.ManyToManyField(Member, verbose_name="المشتركون", blank=True, related_name="classes")
 
     class Meta:
@@ -277,6 +325,24 @@ class MemberToken(models.Model):
             digest=hashlib.sha256(raw.encode()).hexdigest(), member__user__is_active=True).first()
 
 
+class PasswordRequest(models.Model):
+    """العضو نسي كلمة المرور فطلب من التطبيق؛ يظهر الطلب لموظفي فرعه ليعطوه كلمة جديدة."""
+
+    member = models.ForeignKey(Member, verbose_name="العضو", on_delete=models.CASCADE, related_name="password_requests")
+    created_at = models.DateTimeField("وقت الطلب", auto_now_add=True)
+    handled_at = models.DateTimeField("وقت المعالجة", null=True, blank=True)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name="عالجه", on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+
+    class Meta:
+        verbose_name = "طلب كلمة مرور"
+        verbose_name_plural = "طلبات نسيان كلمة المرور"
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["member"], condition=Q(handled_at__isnull=True), name="one_open_password_request"),
+        ]
+
+
 # ---------------------------------------------------------------- الأبواب
 def new_door_key():
     return secrets.token_urlsafe(32)
@@ -289,6 +355,7 @@ class Door(models.Model):
     feature = models.ForeignKey(Feature, verbose_name="الخاصية المطلوبة", on_delete=models.PROTECT, null=True, blank=True,
                                 related_name="doors", help_text="اتركه فارغاً للباب الرئيسي (يسجّل الدخول والخروج).")
     key = models.CharField("مفتاح الجهاز", max_length=64, unique=True, default=new_door_key, editable=False)
+    branch = models.ForeignKey(Branch, verbose_name="الفرع", on_delete=models.PROTECT, null=True, blank=True, related_name="doors")
     is_active = models.BooleanField("يعمل", default=True)
 
     class Meta:

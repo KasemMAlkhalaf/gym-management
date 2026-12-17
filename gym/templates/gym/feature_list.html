@@ -2,7 +2,7 @@
 {% block title %}خصائص الباقات{% endblock %}
 {% block content %}
 <div class="page-head"><h1>خصائص الباقات</h1>
-  <a href="{% url 'feature_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> خاصية جديدة</a></div>
+  {% if access.can.features_edit %}<a href="{% url 'feature_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> خاصية جديدة</a>{% endif %}</div>
 <p class="text-muted">حدّد هنا ما يقدّمه النادي، ثم اختر خصائص كل باقة من «الباقات». باب الساونا مثلاً يفتح فقط لمن باقته فيها الساونا.</p>
 <div class="card p-3"><div class="table-responsive"><table class="table align-middle mb-0">
   <thead><tr><th>الخاصية</th><th>الوصف</th><th>الباقات</th><th>الأبواب</th><th></th></tr></thead>
@@ -10,8 +10,8 @@
     <td class="fw-bold"><i class="bi bi-{{ f.icon }}"></i> {{ f.name }}</td><td>{{ f.description }}</td>
     <td>{% for p in f.plans.all %}<span class="badge bg-light text-dark">{{ p.name }}</span> {% empty %}—{% endfor %}</td>
     <td>{% for d in f.doors.all %}{{ d.name }} {% empty %}—{% endfor %}</td>
-    <td class="text-nowrap"><a href="{% url 'feature_edit' f.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
-      <a href="{% url 'feature_delete' f.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a></td>
+    <td class="text-nowrap">{% if access.can.features_edit %}<a href="{% url 'feature_edit' f.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>{% endif %}
+      {% if access.can.features_edit %}<a href="{% url 'feature_delete' f.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>{% endif %}</td>
   </tr>{% empty %}<tr><td colspan="5" class="text-muted">لا توجد خصائص بعد.</td></tr>{% endfor %}</tbody>
 </table></div></div>
 {% endblock %}

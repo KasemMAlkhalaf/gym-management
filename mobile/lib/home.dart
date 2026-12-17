@@ -28,6 +28,7 @@ class _HomeTabState extends State<HomeTab> {
         Wrap(spacing: 8, runSpacing: 6, children: [
           if (sub != null) Pill('${sub['plan']['name']} · باقٍ ${sub['days_left']} يوم', color: green) else const Pill('لا يوجد اشتراك ساري', color: red),
           if (d['inside_since'] != null) Pill('أنت في النادي منذ ${d['inside_since']}', color: const Color(0xFFC2410C)),
+          if (d['member']['branch'] != null) Pill('${d['member']['branch']}', color: muted),
         ]),
         const SizedBox(height: 14),
         // Leaving needs a code too, even if the subscription ended meanwhile.

@@ -61,7 +61,7 @@ def scan(door, token):
     elif sub is None:
         return _deny(door, "لا يوجد اشتراك ساري.", member)
     elif door.feature_id is None:
-        Attendance.objects.create(member=member, check_in=now)
+        Attendance.objects.create(member=member, check_in=now, branch_id=door.branch_id)
         action, message = "in", f"أهلاً وسهلاً! باقٍ من اشتراكك {sub.days_left + 1} يوم."
     elif not member.has_feature(door.feature):
         return _deny(door, f"باقتك ({sub.plan.name}) لا تشمل: {door.feature.name}.", member)

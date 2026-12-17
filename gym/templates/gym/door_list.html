@@ -3,12 +3,12 @@
 {% block content %}
 <div class="page-head"><h1>الأبواب</h1><div class="d-flex gap-2">
   <a href="{% url 'gate' %}" class="btn btn-dark"><i class="bi bi-qr-code-scan"></i> شاشة الباب</a>
-  <a href="{% url 'door_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> باب جديد</a></div></div>
+  {% if access.can.doors_edit %}<a href="{% url 'door_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> باب جديد</a>{% endif %}</div></div>
 <div class="row g-3 mb-3">{% for d in object_list %}
   <div class="col-md-6 col-xl-4"><div class="card p-3 h-100 {% if not d.is_active %}opacity-50{% endif %}">
     <div class="d-flex justify-content-between"><h6 class="fw-bold">{{ d.name }}</h6><span>
-      <a href="{% url 'door_edit' d.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
-      <a href="{% url 'door_delete' d.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a></span></div>
+      {% if access.can.doors_edit %}<a href="{% url 'door_edit' d.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>{% endif %}
+      {% if access.can.doors_edit %}<a href="{% url 'door_delete' d.pk %}" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></a>{% endif %}</span></div>
     <p class="small text-muted mb-2">{% if d.feature %}يحتاج: {{ d.feature.name }}{% else %}الباب الرئيسي: يسجّل الدخول والخروج{% endif %}</p>
     <details class="small"><summary>مفتاح الجهاز (لربط القفل)</summary><code class="user-select-all text-break" dir="ltr">{{ d.key }}</code></details>
   </div></div>{% empty %}<p class="text-muted">أضف الباب الرئيسي لتبدأ.</p>{% endfor %}</div>

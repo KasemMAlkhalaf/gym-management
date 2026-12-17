@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>جدول الحصص الأسبوعي</h1>
-  <a href="{% url 'class_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> حصة جديدة</a>
+  {% if access.can.classes_edit %}<a href="{% url 'class_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> حصة جديدة</a>{% endif %}
 </div>
 <div class="row g-3">
   {% for label, classes in days %}
@@ -15,8 +15,8 @@
           <div class="d-flex justify-content-between">
             <strong>{{ c.name }}</strong>
             <span>
-              <a href="{% url 'class_edit' c.pk %}" class="text-primary"><i class="bi bi-pencil"></i></a>
-              <a href="{% url 'class_delete' c.pk %}" class="text-danger"><i class="bi bi-trash"></i></a>
+              {% if access.can.classes_edit %}<a href="{% url 'class_edit' c.pk %}" class="text-primary"><i class="bi bi-pencil"></i></a>{% endif %}
+              {% if access.can.classes_edit %}<a href="{% url 'class_delete' c.pk %}" class="text-danger"><i class="bi bi-trash"></i></a>{% endif %}
             </span>
           </div>
           <div class="small text-muted">{{ c.start_time|time:"H:i" }} - {{ c.end_time|time:"H:i" }} · {{ c.trainer|default:"بدون مدرّب" }}</div>

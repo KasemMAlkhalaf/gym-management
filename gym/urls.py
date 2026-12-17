@@ -60,7 +60,20 @@ urlpatterns = [
     path("exercises/<int:pk>/edit/", v.ExerciseUpdateView.as_view(), name="exercise_edit"),
     path("exercises/<int:pk>/delete/", v.ExerciseDeleteView.as_view(), name="exercise_delete"),
 
+    path("branches/", v.BranchListView.as_view(), name="branch_list"),
+    path("branches/add/", v.BranchCreateView.as_view(), name="branch_add"),
+    path("branches/<int:pk>/edit/", v.BranchUpdateView.as_view(), name="branch_edit"),
+    path("branches/pick/", v.PickBranchView.as_view(), name="branch_pick"),
+
+    path("staff/", v.StaffListView.as_view(), name="staff_list"),
+    path("staff/add/", v.StaffCreateView.as_view(), name="staff_add"),
+    path("staff/<int:pk>/edit/", v.StaffUpdateView.as_view(), name="staff_edit"),
+    path("staff/<int:pk>/account/", v.StaffAccountView.as_view(), name="staff_account"),
+
     # تطبيق العضو (mobile/)
+    path("api/v1/branches", api.branches),
+    path("api/v1/register", api.register),
+    path("api/v1/forgot", api.forgot),
     path("api/v1/login", api.login),
     path("api/v1/logout", api.logout),
     path("api/v1/password", api.password),

@@ -37,6 +37,19 @@ class FakeGym {
           ? _json({'token': 'tok', 'member': {}})
           : _json({'code': 'invalid_credentials', 'message': 'رقم الهاتف أو كلمة المرور غير صحيحة.'}, 401);
     }
+    if (path == 'branches') {
+      return _json([{'id': 1, 'name': 'فرع المزة', 'address': 'دمشق', 'phone': '0112345601'}, {'id': 2, 'name': 'فرع المالكي', 'address': '', 'phone': ''}]);
+    }
+    if (path == 'register') {
+      final body = jsonDecode(r.body) as Json;
+      if (body['phone'] == '0999000011') {
+        return _json({'code': 'phone_taken', 'message': 'هذا الرقم مسجّل في النادي.'}, 409);
+      }
+      return _json({'token': 'tok', 'member': {'id': 2, 'name': body['name'], 'phone': body['phone'], 'branch': 'فرع المالكي'}});
+    }
+    if (path == 'forgot') {
+      return _json({'message': 'وصل طلبك.', 'branches': [{'id': 1, 'name': 'فرع المزة', 'address': 'دمشق', 'phone': '0112345601'}]});
+    }
     if (r.headers['Authorization'] != 'Bearer tok') return _json({'code': 'unauthenticated', 'message': 'يجب تسجيل الدخول.'}, 401);
     const names = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
     final charge = {'id': 9, 'kind': 'charge', 'plan': 'VIP', 'amount': 400000, 'link': 'teryaqpay://pay/pi_1', 'error': '', 'end': null};
@@ -125,6 +138,43 @@ void main() {
     expect(find.byKey(const ValueKey('qr')), findsOneWidget);
     expect(find.text('السبت'), findsOneWidget);
     expect(find.text('من 17:30 إلى 19:00'), findsOneWidget);
+  });
+
+  testWidgets('a new member makes an account with a branch and lands inside', (tester) async {
+    final gym = FakeGym();
+    await start(tester, gym);
+    await tap(tester, find.byKey(const ValueKey('register')));
+    await tester.enterText(find.byKey(const ValueKey('reg-name')), 'هبة الخطيب');
+    await tester.enterText(find.byKey(const ValueKey('reg-phone')), '0999000011');
+    await tester.enterText(find.byKey(const ValueKey('reg-password')), 'strong-pass-5');
+    await tester.enterText(find.byKey(const ValueKey('reg-again')), 'strong-pass-6');
+    await tap(tester, find.byKey(const ValueKey('create')));
+    expect(find.text('كلمتا المرور غير متطابقتين.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('reg-again')), 'strong-pass-5');
+    await tap(tester, find.byKey(const ValueKey('create')));
+    expect(find.text('اختر الفرع الأقرب لك.'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey('reg-branch')));
+    await tap(tester, find.text('فرع المالكي').last);
+    await tap(tester, find.byKey(const ValueKey('create')));
+    expect(find.text('هذا الرقم مسجّل في النادي.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('reg-phone')), '0944100009');
+    await tap(tester, find.byKey(const ValueKey('create')));
+    expect(gym.calls, contains('POST register {"name":"هبة الخطيب","phone":"0944100009","password":"strong-pass-5","branch":2}'));
+    expect(find.byKey(const ValueKey('qr')), findsOneWidget);
+  });
+
+  testWidgets('forgot password sends a request and shows where to go', (tester) async {
+    final gym = FakeGym();
+    await start(tester, gym);
+    await tester.enterText(find.byKey(const ValueKey('phone')), '0999000011');
+    await tap(tester, find.byKey(const ValueKey('forgot')));
+    expect(find.text('0999000011'), findsWidgets); // the number carries over
+    await tap(tester, find.byKey(const ValueKey('send')));
+    expect(gym.calls, contains('POST forgot {"phone":"0999000011"}'));
+    expect(find.text('وصل طلبك.'), findsOneWidget);
+    expect(find.text('0112345601'), findsOneWidget);
+    await tap(tester, find.text('رجوع إلى الدخول'));
+    expect(find.byKey(const ValueKey('login')), findsOneWidget);
   });
 
   testWidgets('the code renews, disappears once scanned, and comes back on request', (tester) async {

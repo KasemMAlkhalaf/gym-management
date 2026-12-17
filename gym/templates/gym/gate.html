@@ -6,7 +6,7 @@
 <body>
 <header><strong>جيم برو</strong>
   <select id="door" aria-label="الباب">{% for d in doors %}<option value="{{ d.pk }}">{{ d.name }}</option>{% endfor %}</select>
-  <button id="flip" type="button">تبديل الكاميرا</button><a href="{% url 'door_list' %}">خروج</a></header>
+  <button id="flip" type="button">تبديل الكاميرا</button><a href="{% if access.can.doors_edit %}{% url 'door_list' %}{% else %}{% url 'dashboard' %}{% endif %}">خروج</a></header>
 <main><video id="video" playsinline muted></video>
   <div id="frame"></div>
   <p id="hint">{% if doors %}افتح تطبيق جيم برو ووجّه الرمز إلى الكاميرا{% else %}أضف باباً من صفحة الأبواب أولاً{% endif %}</p>

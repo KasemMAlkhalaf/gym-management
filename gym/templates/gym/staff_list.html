@@ -1,0 +1,58 @@
+{% extends "gym/base.html" %}
+{% block title %}الموظفون والصلاحيات{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الموظفون والصلاحيات <small class="text-muted fs-6">{% if access.branch %}{{ access.branch.name }}{% else %}كل الفروع{% endif %}</small></h1>
+  <a href="{% url 'staff_add' %}" class="btn btn-brand"><i class="bi bi-person-plus"></i> موظف جديد</a>
+</div>
+
+<div class="card p-3 mb-3">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الصلاحية</th><th>الفرع</th><th>الهاتف</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>
+    {% for s in object_list %}
+      <tr class="{% if not s.user.is_active %}opacity-50{% endif %}">
+        <td class="fw-semibold">{{ s.full_name }}{% if s.user_id == user.pk %} <span class="badge bg-light text-dark">أنت</span>{% endif %}</td>
+        <td dir="ltr" class="text-end">{{ s.user.username }}</td>
+        <td><span class="badge {% if s.role == 'owner' %}bg-dark{% elif s.role == 'manager' %}bg-primary{% elif s.role == 'floor' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ s.get_role_display }}</span></td>
+        <td>{{ s.branch|default:"كل الفروع" }}</td>
+        <td dir="ltr" class="text-end">{{ s.phone|default:"—" }}</td>
+        <td class="small">{{ s.user.last_login|date:"Y-m-d H:i"|default:"لم يدخل بعد" }}</td>
+        <td>{% if s.user.is_active %}<span class="badge bg-success">يعمل</span>{% else %}<span class="badge bg-danger">موقوف</span>{% endif %}</td>
+        <td class="text-nowrap">
+          {% if s.pk in editable %}
+          <a href="{% url 'staff_edit' s.pk %}" class="btn btn-sm btn-outline-primary" title="تعديل"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{% url 'staff_account' s.pk %}" class="d-inline">{% csrf_token %}
+            <button class="btn btn-sm btn-outline-dark" name="action" value="password" title="كلمة مرور جديدة"><i class="bi bi-key"></i></button>
+            {% if s.user_id != user.pk %}
+            {% if s.user.is_active %}<button class="btn btn-sm btn-outline-danger" name="action" value="disable" title="إيقاف الحساب"><i class="bi bi-person-slash"></i></button>
+            {% else %}<button class="btn btn-sm btn-outline-success" name="action" value="enable" title="تفعيل الحساب"><i class="bi bi-person-check"></i></button>{% endif %}
+            {% endif %}
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="8" class="text-muted text-center">لا يوجد موظفون.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card p-3">
+  <h6 class="fw-bold mb-1">ما تستطيعه كل صلاحية</h6>
+  <p class="small text-muted mb-3">المالك يرى كل الفروع ويدير الفروع والباقات. الباقي يرون فرعهم فقط.
+    مدير الفرع يضيف مديري الصالة وموظفي الاستقبال في فرعه.</p>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0 text-center">
+    <thead><tr><th class="text-start">العمل</th>{% for code, label in roles %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for label, cells in matrix %}
+      <tr><td class="text-start">{{ label }}</td>
+        {% for yes in cells %}<td>{% if yes %}<i class="bi bi-check-circle-fill perm-yes"></i>{% else %}<i class="bi bi-dash-circle perm-no"></i>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

@@ -220,7 +220,7 @@ class AccountTests(AppCase):
 class StaffTests(AppCase):
     def setUp(self):
         super().setUp()
-        self.client.force_login(get_user_model().objects.create_user("staff", password="pw", is_staff=True))
+        self.client.force_login(get_user_model().objects.create_superuser("staff", password="pw"))
 
     def test_new_pages_render_and_the_gate_screen_scans(self):
         course = Course.objects.create(title="قوة")

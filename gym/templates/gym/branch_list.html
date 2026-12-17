@@ -1,0 +1,30 @@
+{% extends "gym/base.html" %}
+{% block title %}الفروع{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>الفروع</h1>
+  <a href="{% url 'branch_add' %}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> فرع جديد</a>
+</div>
+<p class="text-muted small">الباقات والخصائص والكورسات مشتركة بين كل الفروع، واشتراك العضو يفتح أبواب كل الفروع.
+  لكل فرع أعضاؤه ومدرّبوه وحصصه وأبوابه وموظفوه.</p>
+<div class="card p-3">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>الفرع</th><th>العنوان</th><th>الهاتف</th><th>الأعضاء</th><th>الموظفون</th><th>الأبواب</th><th>الحالة</th><th></th></tr></thead>
+    <tbody>
+    {% for b in object_list %}
+      <tr>
+        <td class="fw-semibold">{{ b.name }}</td><td>{{ b.address|default:"—" }}</td>
+        <td dir="ltr" class="text-end">{{ b.phone|default:"—" }}</td>
+        <td>{{ b.members_count }}</td><td>{{ b.staff_count }}</td><td>{{ b.doors_count }}</td>
+        <td>{% if b.is_active %}<span class="badge bg-success">يعمل</span>{% else %}<span class="badge bg-secondary">متوقف</span>{% endif %}</td>
+        <td class="text-nowrap">
+          <a href="{% url 'branch_edit' b.pk %}" class="btn btn-sm btn-outline-primary" title="تعديل"><i class="bi bi-pencil"></i></a>
+          {% if b.is_active %}<form method="post" action="{% url 'branch_pick' %}" class="d-inline">{% csrf_token %}
+            <input type="hidden" name="branch" value="{{ b.pk }}"><button class="btn btn-sm btn-outline-dark">فتح</button></form>{% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="8" class="text-muted text-center">لا توجد فروع.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

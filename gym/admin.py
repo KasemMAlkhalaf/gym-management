@@ -1,8 +1,8 @@
 from django.contrib import admin
 
 from .models import (
-    AccessLog, Attendance, BankCharge, BankMandate, Course, Door, Exercise, Feature, GymClass, Member, Payment, Plan,
-    Subscription, Trainer,
+    AccessLog, Attendance, BankCharge, BankMandate, Branch, Course, Door, Exercise, Feature, GymClass, Member, PasswordRequest,
+    Payment, Plan, Staff, Subscription, Trainer,
 )
 
 admin.site.site_header = "إدارة الصالة الرياضية"
@@ -100,3 +100,19 @@ class BankMandateAdmin(ReadOnlyAdmin):
 class BankChargeAdmin(ReadOnlyAdmin):
     list_display = ["created_at", "member", "amount", "status", "intent_id", "error"]
     list_filter = ["status"]
+
+
+@admin.register(Branch)
+class BranchAdmin(admin.ModelAdmin):
+    list_display = ["name", "phone", "is_active"]
+
+
+@admin.register(Staff)
+class StaffAdmin(admin.ModelAdmin):
+    list_display = ["full_name", "user", "role", "branch"]
+    list_filter = ["role", "branch"]
+
+
+@admin.register(PasswordRequest)
+class PasswordRequestAdmin(admin.ModelAdmin):
+    list_display = ["member", "created_at", "handled_at", "handled_by"]

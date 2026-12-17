@@ -4,19 +4,21 @@
 request.member أي صاحب الرمز نفسه.
 """
 import json
+import re
 from functools import wraps
 
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from . import access, bank, billing
-from .models import Course, Door, MemberToken, Plan
+from .models import Branch, Course, Door, Member, MemberToken, PasswordRequest, Plan
 
 
 class ApiError(Exception):
@@ -99,10 +101,95 @@ def charge_json(c):
 
 
 def member_json(m):
-    return {"id": m.pk, "name": m.full_name, "phone": m.phone}
+    return {"id": m.pk, "name": m.full_name, "phone": m.phone, "branch": m.branch.name if m.branch_id else None}
 
 
-# ---------------------------------------------------------------- الدخول
+def branch_json(b):
+    return {"id": b.pk, "name": b.name, "address": b.address, "phone": b.phone}
+
+
+def normalize_phone(raw):
+    """09XXXXXXXX. يقبل +963 و 00963 والمسافات."""
+    digits = re.sub(r"\D", "", str(raw or ""))
+    if digits.startswith("00963"):
+        digits = "0" + digits[5:]
+    elif digits.startswith("963"):
+        digits = "0" + digits[3:]
+    elif digits.startswith("9") and len(digits) == 9:
+        digits = "0" + digits
+    return digits if re.fullmatch(r"09\d{8}", digits) else None
+
+
+def client_ip(request):
+    return (request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", ""))[:64]
+
+
+def slow_down(key, limit, seconds, message="محاولات كثيرة. حاول بعد قليل."):
+    cache.add(key, 0, seconds)
+    if cache.incr(key) > limit:
+        raise ApiError(429, "too_many_attempts", message)
+
+
+# ---------------------------------------------------------------- الدخول وإنشاء الحساب
+@endpoint("GET", auth=False)
+def branches(request):
+    return [branch_json(b) for b in Branch.objects.filter(is_active=True)]
+
+
+@endpoint("POST", auth=False)
+def register(request):
+    """عضو جديد ينشئ حسابه بنفسه. رقم مسجّل في النادي من قبل لا يُربط من هنا (وإلا لأخذ أي أحد حساب غيره):
+    صاحبه يطلب كلمة المرور من الاستقبال أو من «نسيت كلمة المرور»."""
+    slow_down(f"gym-register:{client_ip(request)}", 10, 3600)
+    data = request.json
+    name = " ".join(str(data.get("name", "")).split())
+    phone = normalize_phone(data.get("phone"))
+    password = str(data.get("password", ""))
+    if not 3 <= len(name) <= 150:
+        raise ApiError(422, "bad_name", "اكتب اسمك الكامل.")
+    if phone is None:
+        raise ApiError(422, "bad_phone", "اكتب رقم موبايل سوري صحيح، مثل 0991234567.")
+    active = Branch.objects.filter(is_active=True)
+    branch = active.filter(pk=data.get("branch")).first() if str(data.get("branch", "")).isdigit() else None
+    if branch is None:
+        if active.count() != 1:
+            raise ApiError(422, "bad_branch", "اختر الفرع الأقرب لك.")
+        branch = active.first()
+    User = get_user_model()
+    if Member.objects.filter(phone=phone).exists() or User.objects.filter(username=phone).exists():
+        raise ApiError(409, "phone_taken", "هذا الرقم مسجّل في النادي. سجّل الدخول، أو اختر «نسيت كلمة المرور».")
+    try:
+        validate_password(password, User(username=phone))
+    except ValidationError as e:
+        raise ApiError(422, "weak_password", " ".join(e.messages))
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(phone, password=password)
+            member = Member.objects.create(user=user, full_name=name, phone=phone, branch=branch, source="app")
+    except IntegrityError:
+        raise ApiError(409, "phone_taken", "هذا الرقم مسجّل في النادي. سجّل الدخول، أو اختر «نسيت كلمة المرور».")
+    return {"token": MemberToken.issue(member), "member": member_json(member)}
+
+
+@endpoint("POST", auth=False)
+def forgot(request):
+    """يسجّل طلباً يراه موظفو فرع العضو فيعطونه كلمة جديدة. الرد نفسه سواء كان الرقم مسجّلاً أم لا."""
+    slow_down(f"gym-forgot:{client_ip(request)}", 10, 3600)
+    phone = normalize_phone(request.json.get("phone"))
+    if phone is None:
+        raise ApiError(422, "bad_phone", "اكتب رقم موبايل سوري صحيح، مثل 0991234567.")
+    member = Member.objects.filter(phone=phone, user__isnull=False).first()
+    if member and not member.password_requests.filter(handled_at__isnull=True).exists():
+        try:
+            PasswordRequest.objects.create(member=member)
+        except IntegrityError:
+            pass  # طلبان معاً: يكفي واحد
+    return {
+        "message": "وصل طلبك. إذا كان الرقم مسجّلاً، سيعطيك استقبال فرعك كلمة مرور جديدة: زرهم أو اتصل بهم.",
+        "branches": [branch_json(b) for b in Branch.objects.filter(is_active=True)],
+    }
+
+
 @endpoint("POST", auth=False)
 def login(request):
     phone, password = str(request.json.get("phone", "")).strip(), str(request.json.get("password", ""))
@@ -110,7 +197,7 @@ def login(request):
     cache.add(key, 0, 300)
     if cache.incr(key) > 10:
         raise ApiError(429, "too_many_attempts", "محاولات كثيرة. انتظر خمس دقائق.")
-    user = authenticate(request, username=phone, password=password)
+    user = authenticate(request, username=normalize_phone(phone) or phone, password=password)
     member = getattr(user, "member", None)
     if member is None:
         raise ApiError(401, "invalid_credentials", "رقم الهاتف أو كلمة المرور غير صحيحة.")
